@@ -10,9 +10,10 @@ use Doctrine\DBAL\Connection;
  * zurück, getrennt nach Zonentyp. Je gewähltem Typ werden die aktuellen Zonen dieses Typs und Landes
  * komplett ersetzt; gesicherte Versionen und andere Länder bleiben unberührt.
  *
- * Bereiche: Die PLZ des Landes werden aufsteigend durchlaufen; aufeinanderfolgende PLZ mit gleichem Wert
+ * Bereiche: Die PLZ des Landes werden aufsteigend durchlaufen; lückenlos aufeinanderfolgende PLZ (PLZ + 1) mit gleichem Wert
  * ergeben einen Bereich (PLZ von = erste, PLZ bis = letzte PLZ; Einzel-PLZ mit PLZ bis = PLZ von).
- * Eine PLZ ohne Wert beendet den Bereich (dort entsteht keine Zone).
+ * Eine PLZ ohne Wert oder eine Lücke (PLZ, die nicht in der Zuordnung steht, z. B. 01098) beendet den Bereich –
+ * so umfasst keine Zone PLZ, die es nicht gibt.
  *
  * Mehrere Orte einer PLZ mit unterschiedlichen Werten lassen sich in Zonen nicht abbilden: es gilt der Wert
  * der meisten Orte (bei Gleichstand der des alphabetisch ersten Orts); solche PLZ werden gemeldet.
@@ -193,7 +194,10 @@ final class PostalZoneWriter
     }
 
     /**
-     * Aufeinanderfolgende PLZ mit gleichem Wert zu Bereichen zusammenfassen.
+     * Aufeinanderfolgende PLZ mit gleichem Wert zu Bereichen zusammenfassen – nur lückenlos: Fehlt eine PLZ in der
+     * Zuordnung (z. B. 01098 zwischen 01097 und 01099, die es nicht gibt), endet der Bereich davor und hinter der
+     * Lücke beginnt ein neuer (01097–01097, 01099–…). So deckt ein Bereich keine PLZ ab, die nicht in der Liste steht.
+     * Nicht rein numerische PLZ (z. B. NL "1011 AB") lassen sich nicht hochzählen: dort wie bisher nach Reihenfolge.
      *
      * @param array<string, int|string|null> $values PLZ (sortiert) => Wert
      *
@@ -205,7 +209,7 @@ final class PostalZoneWriter
         $current = null;
         foreach ($values as $plz => $value) {
             $plz = (string) $plz;
-            if (null !== $current && $value === $current['value']) {
+            if (null !== $current && $value === $current['value'] && self::follows($current['to'], $plz)) {
                 $current['to'] = $plz;
                 continue;
             }
@@ -264,6 +268,16 @@ final class PostalZoneWriter
                 $params,
             );
         }
+    }
+
+    /** Schließt $next direkt an $previous an (PLZ + 1, gleiche Länge)? Nicht numerische PLZ: immer (Reihenfolge). */
+    private static function follows(string $previous, string $next): bool
+    {
+        if (!ctype_digit($previous) || !ctype_digit($next)) {
+            return !ctype_digit($previous) && !ctype_digit($next);
+        }
+
+        return \strlen($previous) === \strlen($next) && (int) $next === (int) $previous + 1;
     }
 
     private static function pad(string $zip): string
