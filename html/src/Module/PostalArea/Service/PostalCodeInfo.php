@@ -218,8 +218,35 @@ final class PostalCodeInfo
             null === $validTo ? [$country] : [$country, $validTo->format('Y-m-d')],
         );
 
-        return array_values(array_filter($rows, static fn (array $row): bool => null === $row['zip_from']
+        $rows = array_values(array_filter($rows, static fn (array $row): bool => null === $row['zip_from']
             || self::contains((string) $row['zip_from'], (string) ($row['zip_to'] ?? $row['zip_from']), $postalCode)));
+
+        // Rangfolge wie im Export (OslGebieteExport::resolveSurcharges), je Bezeichnung: Land → PLZ (engster Bereich)
+        // → Partner. Was überschrieben wird, bleibt sichtbar, ist aber markiert.
+        $rank = static function (array $row): array {
+            if (null !== $row['partner']) {
+                return [3, 0];
+            }
+            if (null === $row['zip_from']) {
+                return [1, 0];
+            }
+            $to = (string) ($row['zip_to'] ?? $row['zip_from']);
+
+            return [2, ctype_digit((string) $row['zip_from']) && ctype_digit($to) ? \PHP_INT_MAX - ((int) $to - (int) $row['zip_from']) : 0];
+        };
+        $best = [];
+        foreach ($rows as $row) {
+            $label = mb_strtolower(trim((string) $row['label']));
+            if (!isset($best[$label]) || $rank($row) > $best[$label]) {
+                $best[$label] = $rank($row);
+            }
+        }
+        foreach ($rows as &$row) {
+            $row['overridden'] = $rank($row) < $best[mb_strtolower(trim((string) $row['label']))];
+        }
+        unset($row);
+
+        return $rows;
     }
 
     /**

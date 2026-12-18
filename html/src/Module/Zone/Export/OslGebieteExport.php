@@ -26,10 +26,11 @@ use Doctrine\DBAL\Connection;
  *   aus dem Zwischenspeicher sdis_distance der Distance-API; Abgangsort = aktuelle Liefer- bzw. Rechnungsanschrift des
  *   Partners). Das Gebiet wird geteilt, wo sich die Zone ändert; PLZ ohne gespeicherte Entfernung übernehmen die Zone
  *   der vorherigen PLZ (am Anfang die der nächsten). Ist für ein Gebiet keine Entfernung gespeichert, bleibt ZONE leer.
- * - BALLUNGSRAUM … MAUT: Aufschläge (ssur_surcharge) nach ihrer Bezeichnung; ohne PLZ gilt ein Aufschlag für das
- *   ganze Land, mit PLZ (bzw. PLZ-Bereich) nur dort und wird dort zum Landeswert addiert (Gebiete werden an den
- *   Grenzen geteilt). Partner-Aufschläge (ohne Land und PLZ) kommen in allen Gebieten des Zustellpartners (ZUREL)
- *   hinzu. Aufschläge aus derselben Version wie die Zonen. ZUSCHLAG = Summe der fünf Spalten.
+ * - BALLUNGSRAUM … MAUT: Aufschläge (ssur_surcharge) nach ihrer Bezeichnung, je Spalte mit der Rangfolge
+ *   Land → PLZ → Partner (der spätere überschreibt): ohne PLZ gilt ein Aufschlag für das ganze Land, mit PLZ (bzw.
+ *   PLZ-Bereich) ersetzt er dort den Landeswert (Gebiete werden an den Grenzen geteilt), ein Partner-Aufschlag (ohne
+ *   Land und PLZ) ersetzt beides in allen Gebieten des Zustellpartners (ZUREL). Aufschläge aus derselben Version wie
+ *   die Zonen. ZUSCHLAG = Summe der fünf Spalten.
  *   Dezimalpunkt (z. B. 2.67), 0 = kein Aufschlag.
  *
  * Zonen kommen aus der gewählten Version; Hub-Teilnahme, Partner-Ausschlüsse und Aktiv-Status der Produkte
@@ -147,11 +148,10 @@ final class OslGebieteExport implements ZoneExportInterface
                             : (self::find($internationalZones[$country] ?? [], $segment)['value'] ?? ''),
                         'surcharges' => self::resolveSurcharges(
                             $surchargesByCountry[$country] ?? [],
-                            [
-                                ...self::findAll($surchargesByZip[$country] ?? [], $segment),
-                                // Partner-Aufschlag: gilt im ganzen Gebiet des Zustellpartners (ZUREL).
-                                ['surcharges' => $surchargesByPartner[$area['partnerId']] ?? []],
-                            ],
+                            self::findAll($surchargesByZip[$country] ?? [], $segment),
+                            $segment,
+                            // Partner-Aufschlag: gilt im ganzen Gebiet des Zustellpartners (ZUREL).
+                            $surchargesByPartner[$area['partnerId']] ?? [],
                         ),
                     ];
                 }
@@ -500,23 +500,31 @@ final class OslGebieteExport implements ZoneExportInterface
     }
 
     /**
-     * Aufschläge eines Gebietsteils je Spalte: Landeswert plus alle PLZ-Aufschläge, deren Bereich den Teil abdeckt
-     * (z. B. AT-Maut 1.82 + Maut 6991–6993 5.30 = 7.12).
+     * Aufschläge eines Gebietsteils je Spalte, Rangfolge Land → PLZ → Partner (der spätere überschreibt):
+     * - Landeswert (Aufschlag ohne PLZ),
+     * - ersetzt durch den PLZ-Aufschlag, dessen Bereich den Teil abdeckt (bei mehreren der genaue bzw. engste),
+     * - ersetzt durch den Partner-Aufschlag des Zustellpartners.
+     * Je Spalte (Bezeichnung): z. B. AT-Maut 1.82, Maut 6991–6993 5.30 → dort 5.30; ein Partner-Aufschlag "Maut"
+     * ersetzt nur die Maut, die übrigen Spalten bleiben.
      *
-     * @param array<string, float>                                    $countryWide
-     * @param list<array{surcharges: array<string, float>}> $zipRanges
+     * @param array<string, float>                                                                                $countryWide
+     * @param list<array{from: string, to: string, key: array{string, string}, surcharges: array<string, float>}> $zipRanges
+     * @param array{key: array{string, string}}                                                                   $segment
+     * @param array<string, float>                                                                                $partner
      *
      * @return array<string, float>
      */
-    private static function resolveSurcharges(array $countryWide, array $zipRanges): array
+    private static function resolveSurcharges(array $countryWide, array $zipRanges, array $segment, array $partner): array
     {
-        foreach ($zipRanges as $range) {
-            foreach ($range['surcharges'] as $column => $value) {
-                $countryWide[$column] = ($countryWide[$column] ?? 0.0) + $value;
+        $result = $countryWide;
+        foreach (array_keys(self::SURCHARGE_COLUMNS) as $column) {
+            $withColumn = array_values(array_filter($zipRanges, static fn (array $range): bool => isset($range['surcharges'][$column])));
+            if (null !== $range = self::find($withColumn, $segment)) {
+                $result[$column] = $range['surcharges'][$column];
             }
         }
 
-        return $countryWide;
+        return array_replace($result, $partner);
     }
 
     /** Dezimalpunkt, ohne Tausendertrennzeichen: 20 → "20", 2.67 → "2.67", 0 → "0". */
