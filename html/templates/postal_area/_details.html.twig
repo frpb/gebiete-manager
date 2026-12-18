@@ -8,7 +8,7 @@
             {% if info.common.state is defined %}
                 <div class="text-body-secondary">{{ info.common.county ?? '' }}{{ info.common.county is defined ? ', ' }}{{ info.common.state }}</div>
             {% endif %}
-            {% if info.version %}<span class="badge text-bg-secondary mt-1">Version gültig bis {{ info.version|date('d.m.Y') }}</span>{% endif %}
+            {% if info.version %}<span class="badge text-bg-secondary mt-1">Version gültig ab {{ info.version|date('d.m.Y') }}</span>{% endif %}
         </div>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-action="postal-area-map#closeDetails">Zurück</button>
     </div>

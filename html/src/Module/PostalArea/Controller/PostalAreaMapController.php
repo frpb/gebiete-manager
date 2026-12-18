@@ -152,7 +152,7 @@ final class PostalAreaMapController extends AbstractController
 
         return new JsonResponse([
             'type' => $type,
-            'label' => self::TYPES[$type].(null !== $version ? ' (Version gültig bis '.$version->format('d.m.Y').')' : ''),
+            'label' => self::TYPES[$type].(null !== $version ? ' (Version gültig ab '.$version->format('d.m.Y').')' : ''),
             'version' => $version?->format('Y-m-d'),
             'partners' => $partners,
             'assignment' => $assignment,

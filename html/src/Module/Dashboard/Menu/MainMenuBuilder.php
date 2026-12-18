@@ -32,7 +32,7 @@ final class MainMenuBuilder
         foreach ($this->changeTracker->counts() as $area => $count) {
             $item = $menu->getChild((string) array_search($area, $items, true));
             $item?->setExtra('changes', $count);
-            $item?->setExtra('changesTitle', sprintf('%d %s seit Version gültig bis %s', $count, 1 === $count ? 'Änderung' : 'Änderungen', $baseline['validTo']->format('d.m.Y')));
+            $item?->setExtra('changesTitle', sprintf('%d %s seit Version gültig ab %s', $count, 1 === $count ? 'Änderung' : 'Änderungen', $baseline['validTo']->format('d.m.Y')));
         }
     }
 

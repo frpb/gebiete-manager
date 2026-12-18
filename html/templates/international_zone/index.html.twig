@@ -34,7 +34,7 @@
                             <option value="">Aktuell</option>
                             {% for version in versions %}
                                 {% set versionValue = version.validTo|date('Y-m-d') %}
-                                <option value="{{ versionValue }}"{{ currentVersion and currentVersion|date('Y-m-d') == versionValue ? ' selected' }}>gültig bis {{ version.validTo|date('d.m.Y') }}</option>
+                                <option value="{{ versionValue }}"{{ currentVersion and currentVersion|date('Y-m-d') == versionValue ? ' selected' }}>gültig ab {{ version.validTo|date('d.m.Y') }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -43,7 +43,7 @@
                 <button class="btn btn-outline-secondary btn-sm" type="submit">Filtern</button>
             </form>
             {% if currentVersion %}
-                <span class="badge text-bg-secondary align-self-center" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig bis {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
+                <span class="badge text-bg-secondary align-self-center" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig ab {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
             {% elseif canEdit %}
                 {% set lockTitle = editMode ? 'Bearbeiten freigeschaltet – Doppelklick zum Sperren' : 'Nur Lesen – Doppelklick zum Bearbeiten' %}
                 <a class="app-lock{{ editMode ? ' app-lock-open' }}" href="{{ path('app_international_zone_index', lockToggleParams) }}" data-lock-toggle data-turbo-action="advance"

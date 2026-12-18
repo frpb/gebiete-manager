@@ -192,7 +192,7 @@ final class VersionChangeTracker implements ResetInterface
         // Länder mit Postleitzahlen: je PLZ.
         $previousById = array_column($previous, null, 'id');
         $currentById = array_column($current, null, 'id');
-        $since = 'seit Version gültig bis '.$validTo->format('d.m.Y');
+        $since = 'seit Version gültig ab '.$validTo->format('d.m.Y');
         $marks = [];
         $deleted = [];
         foreach (array_intersect($plzCountries, array_unique(array_merge(array_column($current, 'country'), array_column($previous, 'country')))) as $country) {
@@ -364,7 +364,7 @@ final class VersionChangeTracker implements ResetInterface
             $previous[(int) $row['id']] = $row;
         }
 
-        $since = 'seit Version gültig bis '.$validTo->format('d.m.Y');
+        $since = 'seit Version gültig ab '.$validTo->format('d.m.Y');
         $rows = [];
         foreach ($current as $row) {
             $id = (int) $row['id'];
@@ -412,7 +412,7 @@ final class VersionChangeTracker implements ResetInterface
             return $this->result($validTo, [], []);
         }
 
-        $since = 'seit Version gültig bis '.$validTo->format('d.m.Y');
+        $since = 'seit Version gültig ab '.$validTo->format('d.m.Y');
         $rows = [];
         foreach ($this->connection->fetchAllAssociative($currentSql) as $row) {
             $id = (string) $row['id'];
@@ -454,7 +454,7 @@ final class VersionChangeTracker implements ResetInterface
             'pzo_pickup_relid' => [PostalZoneTakeover::TYPE_PICKUP_PARTNER, 'Verteilergebiet Abholung'],
         ];
 
-        $since = 'seit Version gültig bis '.$validTo->format('d.m.Y');
+        $since = 'seit Version gültig ab '.$validTo->format('d.m.Y');
         $rows = [];
         $old = [];
         foreach ($this->connection->iterateAssociative(
@@ -513,7 +513,7 @@ final class VersionChangeTracker implements ResetInterface
             }
         }
 
-        $since = 'seit Version gültig bis '.$validTo->format('d.m.Y');
+        $since = 'seit Version gültig ab '.$validTo->format('d.m.Y');
         $rows = [];
         foreach ($open as $row) {
             $k = $key($row);

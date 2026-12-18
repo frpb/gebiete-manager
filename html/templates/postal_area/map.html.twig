@@ -24,7 +24,7 @@
                     <select class="form-select form-select-sm w-auto" id="map-version" data-action="postal-area-map#switchVersion" title="Stand der PLZ-Bereiche">
                         <option value="">Aktueller Stand</option>
                         {% for version in versions %}
-                            <option value="{{ version.validTo|date('Y-m-d') }}">Version gültig bis {{ version.validTo|date('d.m.Y') }}</option>
+                            <option value="{{ version.validTo|date('Y-m-d') }}">Version gültig ab {{ version.validTo|date('d.m.Y') }}</option>
                         {% endfor %}
                     </select>
                 {% endif %}

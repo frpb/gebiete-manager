@@ -1,6 +1,6 @@
 {% extends 'layout/app.html.twig' %}
 
-{% block title %}Hubs – Version gültig bis {{ currentVersion|date('d.m.Y') }}{% endblock %}
+{% block title %}Hubs – Version gültig ab {{ currentVersion|date('d.m.Y') }}{% endblock %}
 
 {# Hubs einer gesicherten Version (shub_hub_version): so, wie sie beim Anlegen der Version waren. Nur lesen. #}
 {% block content %}
@@ -11,7 +11,7 @@
         </div>
         <div class="d-flex flex-wrap align-items-end gap-2">
             {% include 'partner/_version_select.html.twig' with {versionRoute: 'app_hub_index'} %}
-            <span class="badge text-bg-secondary align-self-end mb-1" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig bis {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
+            <span class="badge text-bg-secondary align-self-end mb-1" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig ab {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
         </div>
     </div>
 

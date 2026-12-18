@@ -180,7 +180,7 @@ final class ZoneController extends AbstractListController
     private function rejectClosedVersion(Request $request, Zone $zone, ?Country $country): RedirectResponse
     {
         $this->addFlash('danger', sprintf(
-            'Der Eintrag %s ist eine abgeschlossene Version (gültig bis %s) und kann nicht bearbeitet oder gelöscht werden.',
+            'Der Eintrag %s ist eine abgeschlossene Version (gültig ab %s) und kann nicht bearbeitet oder gelöscht werden.',
             $zone->getLabel(),
             $zone->getValidTo()?->format('d.m.Y') ?? '–',
         ));

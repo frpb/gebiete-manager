@@ -38,7 +38,7 @@ final class ZoneVersionController extends AbstractController
             return $this->redirectToRoute('app_dashboard');
         }
 
-        $this->addFlash('success', sprintf('Neue Version mit gültig bis %s angelegt: %d PLZ-Bereiche kopiert, dazu die Aufschläge und internationalen Zonen.', $validTo->format('d.m.Y'), $count));
+        $this->addFlash('success', sprintf('Neue Version gültig ab %s angelegt: %d PLZ-Bereiche kopiert, dazu die Aufschläge und internationalen Zonen.', $validTo->format('d.m.Y'), $count));
 
         return $this->redirectToRoute('app_dashboard');
     }
@@ -67,7 +67,7 @@ final class ZoneVersionController extends AbstractController
         }
 
         $this->addFlash('success', sprintf(
-            'Version mit gültig bis %s wiederhergestellt: %d aktuelle Einträge ersetzt durch %d Einträge aus der Version.',
+            'Version gültig ab %s wiederhergestellt: %d aktuelle Einträge ersetzt durch %d Einträge aus der Version.',
             $date->format('d.m.Y'),
             $result['deleted'],
             $result['restored'],
@@ -100,7 +100,7 @@ final class ZoneVersionController extends AbstractController
             return $this->redirectToRoute('app_dashboard');
         }
 
-        $this->addFlash('success', sprintf('Version mit gültig bis %s gelöscht: %d Einträge entfernt.', $date->format('d.m.Y'), $count));
+        $this->addFlash('success', sprintf('Version gültig ab %s gelöscht: %d Einträge entfernt.', $date->format('d.m.Y'), $count));
 
         return $this->redirectToRoute('app_dashboard');
     }

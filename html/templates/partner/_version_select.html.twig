@@ -8,7 +8,7 @@
             <option value="">Aktuell</option>
             {% for version in versions %}
                 {% set versionValue = version.validTo|date('Y-m-d') %}
-                <option value="{{ versionValue }}"{{ currentVersion and currentVersion|date('Y-m-d') == versionValue ? ' selected' }}>gültig bis {{ version.validTo|date('d.m.Y') }}</option>
+                <option value="{{ versionValue }}"{{ currentVersion and currentVersion|date('Y-m-d') == versionValue ? ' selected' }}>gültig ab {{ version.validTo|date('d.m.Y') }}</option>
             {% endfor %}
         </select>
     </form>

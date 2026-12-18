@@ -93,7 +93,7 @@ final class ZoneVersionService
     public function deleteVersion(\DateTimeImmutable $validTo): int
     {
         if (!$this->versionExists($validTo)) {
-            throw new \DomainException(sprintf('Eine Version mit gültig bis %s gibt es nicht.', $validTo->format('d.m.Y')));
+            throw new \DomainException(sprintf('Eine Version gültig ab %s gibt es nicht.', $validTo->format('d.m.Y')));
         }
 
         return $this->connection->transactional(static function (Connection $connection) use ($validTo): int {
@@ -133,7 +133,7 @@ final class ZoneVersionService
     public function restoreVersion(\DateTimeImmutable $validTo): array
     {
         if (!$this->versionExists($validTo)) {
-            throw new \DomainException(sprintf('Eine Version mit gültig bis %s gibt es nicht.', $validTo->format('d.m.Y')));
+            throw new \DomainException(sprintf('Eine Version gültig ab %s gibt es nicht.', $validTo->format('d.m.Y')));
         }
 
         return $this->connection->transactional(function (Connection $connection) use ($validTo): array {

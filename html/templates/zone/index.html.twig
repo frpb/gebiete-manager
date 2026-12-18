@@ -45,7 +45,7 @@
                             <option value="">Aktuell</option>
                             {% for version in versions %}
                                 {% set versionValue = version.validTo|date('Y-m-d') %}
-                                <option value="{{ versionValue }}"{{ currentVersion and currentVersion|date('Y-m-d') == versionValue ? ' selected' }}>gültig bis {{ version.validTo|date('d.m.Y') }}</option>
+                                <option value="{{ versionValue }}"{{ currentVersion and currentVersion|date('Y-m-d') == versionValue ? ' selected' }}>gültig ab {{ version.validTo|date('d.m.Y') }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -55,7 +55,7 @@
             </form>
             {# Schloss: zu = Lese-Modus, offen = Bearbeiten-Modus. Umschalten per Doppelklick (assets/lock_toggle.js). #}
             {% if currentVersion %}
-                <span class="badge text-bg-secondary align-self-center" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig bis {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
+                <span class="badge text-bg-secondary align-self-center" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig ab {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
             {% elseif canEdit %}
                 {% set lockTitle = editMode ? 'Bearbeiten freigeschaltet – Doppelklick zum Sperren' : 'Nur Lesen – Doppelklick zum Bearbeiten' %}
                 <a class="app-lock{{ editMode ? ' app-lock-open' }}" href="{{ path('app_zone_index', lockToggleParams) }}" data-lock-toggle data-turbo-action="advance"
@@ -123,7 +123,7 @@
                     {% else %}
                         {# Nur aktuelle Versionen (gültig bis leer) sind bearbeitbar; abgeschlossene erscheinen grau. #}
                         {% if not zone.editable %}
-                            <tr class="text-body-secondary app-row-closed" title="Abgeschlossene Version (gültig bis {{ zone.validTo|date('d.m.Y') }}) – nicht bearbeitbar">
+                            <tr class="text-body-secondary app-row-closed" title="Abgeschlossene Version (gültig ab {{ zone.validTo|date('d.m.Y') }}) – nicht bearbeitbar">
                         {% else %}
                             {% set mark = changes ? changes.rows[zone.id] ?? null : null %}
                             {% set rowClass = ((editMode ? 'app-row-editable' : '') ~ (mark ? ' app-row-' ~ mark.state : ''))|trim %}

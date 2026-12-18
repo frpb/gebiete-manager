@@ -10,7 +10,7 @@
     {% set newCount = rows|filter(r => r.state == 'new')|length %}
     {% if changedCount + newCount + deleted|length > 0 %}
         <div class="small mb-2 app-version-changes" role="status">
-            <span class="me-2">Seit Version gültig bis {{ changes.baseline|date('d.m.Y') }}:</span>
+            <span class="me-2">Seit Version gültig ab {{ changes.baseline|date('d.m.Y') }}:</span>
             {% if changedCount %}<span class="me-2 text-nowrap"><span class="app-change-dot bg-warning"></span> {{ changedCount }} geändert</span>{% endif %}
             {% if newCount %}<span class="me-2 text-nowrap"><span class="app-change-dot bg-success"></span> {{ newCount }} neu</span>{% endif %}
             {% if deleted|length %}<span class="me-2 text-nowrap"><span class="app-change-dot bg-danger"></span> {{ deleted|length }} gelöscht</span>{% endif %}

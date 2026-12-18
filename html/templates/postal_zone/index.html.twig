@@ -20,7 +20,7 @@
             {% for entry in status %}
                 <span class="me-3">
                     <span class="badge text-bg-secondary">{{ entry.country }}</span>
-                    {{ entry.rows|number_format(0, ',', '.') }} Zeilen{% if entry.version %} aus Version gültig bis {{ entry.version }}{% endif %},
+                    {{ entry.rows|number_format(0, ',', '.') }} Zeilen{% if entry.version %} aus Version gültig ab {{ entry.version }}{% endif %},
                     übernommen {{ entry.takenAt ? entry.takenAt|date('d.m.Y H:i') : '–' }}{% if entry.edited %}, {{ entry.edited|number_format(0, ',', '.') }} von Hand geändert{% endif %}
                 </span>
             {% endfor %}
@@ -33,7 +33,7 @@
               data-confirm-title="Aus Zonen übernehmen" data-confirm-button="Daten holen" data-confirm-variant="danger" aria-label="Aus Zonen übernehmen">
             <div class="me-2">
                 <div class="fw-semibold">Aus Zonen übernehmen</div>
-                <div class="small text-body-secondary">Leert vorher den aktuellen Bestand; Land, PLZ und Ort der Zustell-PLZ aus den Postleitzahlen, Werte aus den aktuellen Zonen (gültig bis leer).</div>
+                <div class="small text-body-secondary">Leert vorher den aktuellen Bestand; Land, PLZ und Ort der Zustell-PLZ aus den Postleitzahlen, Werte aus den aktuellen Zonen.</div>
             </div>
             <div>
                 <label class="form-label small mb-1" for="postal-zone-take-country">Land</label>
@@ -117,7 +117,7 @@
     {% if changes and changes.count > 0 %}
         <div class="small mb-2 app-version-changes" role="status">
             <span class="app-change-dot bg-warning"></span>
-            {{ changes.count|number_format(0, ',', '.') }} {{ changes.count == 1 ? 'Zeile weicht' : 'Zeilen weichen' }} von Version gültig bis {{ changes.baseline|date('d.m.Y') }} ab
+            {{ changes.count|number_format(0, ',', '.') }} {{ changes.count == 1 ? 'Zeile weicht' : 'Zeilen weichen' }} von Version gültig ab {{ changes.baseline|date('d.m.Y') }} ab
             <span class="text-body-secondary">– markiert, bis eine neue Version angelegt wird; der alte Wert steht beim Darüberfahren.</span>
             {% if currentShow != 'since-version' %}<a href="{{ path('app_postal_zone_index', {show: 'since-version'}) }}">Nur diese anzeigen</a>{% endif %}
         </div>
