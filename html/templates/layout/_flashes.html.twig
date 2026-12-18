@@ -1,0 +1,23 @@
+{#
+    Flash-Meldungen als Toasts oben rechts (fest positioniert, verschieben keine Inhalte).
+    Anzeige und automatisches Ausblenden: assets/flash_toast.js.
+    Fehler und Warnungen bleiben stehen, bis sie geschlossen werden.
+#}
+{% set flashes = app.flashes %}
+{% if flashes is not empty %}
+    <div class="toast-container position-fixed end-0 p-3 app-flash-container" aria-live="polite" aria-atomic="false">
+        {% for type, messages in flashes %}
+            {% set sticky = type in ['danger', 'error', 'warning'] %}
+            {% set variant = type == 'error' ? 'danger' : type %}
+            {% for message in messages %}
+                <div class="toast align-items-center text-bg-{{ variant }} border-0" role="{{ sticky ? 'alert' : 'status' }}"
+                     data-app-flash data-bs-autohide="{{ sticky ? 'false' : 'true' }}" data-bs-delay="4000">
+                    <div class="d-flex">
+                        <div class="toast-body">{{ message }}</div>
+                        <button type="button" class="btn-close{{ variant in ['warning', 'light', 'info'] ? '' : ' btn-close-white' }} me-2 m-auto" data-bs-dismiss="toast" aria-label="Schließen"></button>
+                    </div>
+                </div>
+            {% endfor %}
+        {% endfor %}
+    </div>
+{% endif %}

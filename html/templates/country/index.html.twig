@@ -1,0 +1,59 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block content %}
+    {% import 'macros/listing.html.twig' as listing %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Länder</h1>
+            <p class="text-body-secondary mb-0">Länder, die für Zonen zur Auswahl stehen.</p>
+        </div>
+        <a class="btn btn-danger" href="{{ path('app_country_new', rows.params) }}">Neues Land</a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    {{ listing.th(rows, 'code', 'Code') }}
+                    {{ listing.th(rows, 'name', 'Name') }}
+                    {{ listing.th(rows, 'active', 'Status') }}
+                    {{ listing.th(rows, 'zones', 'Zonen') }}
+                    {{ listing.th(rows, 'addresses', 'Adressen') }}
+                    <th scope="col" class="text-end">Aktionen</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    {% set country = row.country %}
+                    <tr class="app-row-editable{{ country.active ? '' : ' text-body-secondary' }}" title="Doppelklick zum Bearbeiten">
+                        <td><span class="badge {{ country.active ? 'text-bg-dark' : 'text-bg-secondary' }}">{{ country.code }}</span></td>
+                        <td>{{ country.name }}</td>
+                        <td>
+                            {% if country.active %}
+                                <span class="badge text-bg-success">aktiv</span>
+                            {% else %}
+                                <span class="badge text-bg-secondary">deaktiviert</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ row.zoneCount }}</td>
+                        <td>{{ row.addressCount }}</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-outline-secondary btn-sm visually-hidden-focusable" data-row-edit href="{{ path('app_country_edit', {code: country.code}|merge(rows.params)) }}">Bearbeiten</a>
+                            {% if row.zoneCount == 0 and row.addressCount == 0 %}
+                                <form class="d-inline" method="post" action="{{ path('app_country_delete', {code: country.code}|merge(rows.params)) }}" data-turbo-confirm="Das Land {{ country.label }} wirklich löschen?">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                                    <button class="btn btn-outline-danger btn-sm" type="submit">Löschen</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-body-secondary py-4">Noch keine Länder vorhanden.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {{ listing.pager(rows) }}
+{% endblock %}

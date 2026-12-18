@@ -1,0 +1,33 @@
+{# app-row-form: Enter speichert, Escape oder Klick außerhalb der Zeile bricht ab (assets/row_edit.js) #}
+<tr class="table-warning app-row-form">
+    <td>
+        {{ form_widget(form.zipFrom, {attr: {form: 'zone-row-form', 'aria-label': 'PLZ von', class: 'form-control-sm', inputmode: 'numeric', autofocus: true}}) }}
+        {{ form_errors(form.zipFrom) }}
+    </td>
+    <td>
+        {{ form_widget(form.zipTo, {attr: {form: 'zone-row-form', 'aria-label': 'PLZ bis', class: 'form-control-sm', inputmode: 'numeric'}}) }}
+        {{ form_errors(form.zipTo) }}
+    </td>
+    <td>
+        {% set valueAttr = {form: 'zone-row-form', 'aria-label': valueLabel, class: 'form-control-sm', placeholder: valuePlaceholder} %}
+        {% if isPartnerType %}
+            {# Autovervollständigung aus der Partnerliste (datalist in zone/index.html.twig): Kürzel oder Name tippen.
+               Kein maxlength, damit auch nach längeren Namen gesucht werden kann – die Länge prüft das Formular. #}
+            {% set valueAttr = valueAttr|merge({style: 'text-transform: uppercase', list: 'zone-partner-options', autocomplete: 'off'}) %}
+        {% endif %}
+        {% if isProductType|default(false) %}
+            {# Autovervollständigung aus der Produktliste, mehrere Produkte mit | (assets/controllers/product_suggest_controller.js). #}
+            {% set valueAttr = valueAttr|merge({style: 'text-transform: uppercase', list: 'zone-product-options', autocomplete: 'off', 'data-controller': 'product-suggest', 'data-product-suggest-list-value': 'zone-product-options'}) %}
+        {% endif %}
+        {{ form_widget(form.value, {attr: valueAttr}) }}
+        {{ form_errors(form.value) }}
+    </td>
+    <td class="text-end text-nowrap">
+        {{ form_start(form, {attr: {id: 'zone-row-form', 'data-turbo-action': 'advance', 'data-row-form': ''}}) }}
+            {# Formularweite Fehler, z. B. abgelaufenes CSRF-Token – wurden bisher nicht angezeigt #}
+            {{ form_errors(form) }}
+            <button class="btn btn-danger btn-sm" type="submit">Speichern</button>
+            <a class="btn btn-outline-secondary btn-sm" data-row-cancel data-turbo-action="advance" href="{{ path('app_zone_index', listParams) }}">Abbrechen</a>
+        {{ form_end(form) }}
+    </td>
+</tr>

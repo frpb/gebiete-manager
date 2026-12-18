@@ -1,0 +1,124 @@
+# OSL Docker-Stack: Website (Apache/PHP 8.2) + MariaDB 10.4
+#
+# Läuft ohne Konfiguration:
+#   docker compose up -d --build      (oder in Portainer: Stacks -> Add stack -> Repository)
+#
+# Startreihenfolge:
+#   init (Secrets) -> database (healthy) -> init-db (Migrationen, erster Admin, beendet sich) -> web
+# Beim ersten Start werden DB-Passwörter, APP_SECRET und das Admin-Passwort automatisch erzeugt.
+# Das Admin-Passwort steht im Log des Containers "init" (Portainer: Containers -> osl-init -> Logs).
+#
+# Optionale Umgebungsvariablen (in Portainer unter "Environment variables"):
+#   HTTP_PORT       Port der Weboberfläche                       (Standard: 8480)
+#   ADMIN_EMAIL     E-Mail/Login des ersten Admins               (Standard: admin@example.com)
+#   ADMIN_PASSWORD  Start-Passwort des ersten Admins statt des erzeugten, mind. 12 Zeichen
+#                   (wirkt nur beim allerersten Start und nur bei leerer Benutzertabelle)
+#   DEFAULT_URI     Basis-URL für Links aus der Konsole          (Standard: http://localhost:8480)
+#   TRUSTED_PROXIES IPs/Netze des Reverse Proxys                 (Standard: 127.0.0.1,172.16.0.0/12 = Docker-Netze)
+
+name: osl
+
+x-app-env: &app-env
+  APP_ENV: prod
+  APP_DEBUG: "0"
+  DEFAULT_URI: ${DEFAULT_URI:-http://localhost:${HTTP_PORT:-8480}}
+  MESSENGER_TRANSPORT_DSN: doctrine://default?auto_setup=0
+  MAILER_DSN: null://null
+  # Reverse Proxy (z. B. Nginx Proxy Manager) für HTTPS: dessen X-Forwarded-*-Header vertrauen
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,172.16.0.0/12}
+  TZ: Europe/Berlin
+
+services:
+  # Erzeugt beim ersten Start alle Zugangsdaten und beendet sich danach.
+  init:
+    container_name: osl-init
+    build: .
+    image: osl-app:latest
+    pull_policy: build
+    command: ["init-secrets"]
+    restart: "no"
+    environment:
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    volumes:
+      - secrets:/secrets
+
+  # Zweiter Init-Schritt, sobald die Datenbank bereit ist: Migrationen, Messenger-Tabellen, erster Admin.
+  # Läuft bei jedem "docker compose up" / Redeploy erneut (ohne neue Migrationen: nichts zu tun).
+  init-db:
+    container_name: osl-init-db
+    build: .
+    image: osl-app:latest
+    pull_policy: build
+    command: ["init-db"]
+    restart: "no"
+    environment:
+      <<: *app-env
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+    volumes:
+      - secrets:/secrets
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # Website (Apache + PHP)
+  web:
+    container_name: osl-web
+    build: .
+    image: osl-app:latest
+    # Bei jedem (Re-)Deploy neu aus dem Repo bauen (Portainer/GitOps)
+    pull_policy: build
+    restart: unless-stopped
+    environment: *app-env
+    ports:
+      - "${HTTP_PORT:-8480}:80"
+    volumes:
+      - secrets:/secrets
+      - app_import:/var/www/app/var/import
+      # automatische Sicherungen vor jeder Wiederherstellung (Dashboard -> Datensicherung)
+      - app_backup:/var/www/app/var/backup
+      - app_log:/var/www/app/var/log
+    depends_on:
+      database:
+        condition: service_healthy
+      # Web startet erst, wenn die Migrationen erfolgreich durchgelaufen sind
+      init-db:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1/login\") === false ? 1 : 0);'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+
+  database:
+    container_name: osl-db
+    image: mariadb:10.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: osl
+      MYSQL_USER: osl
+      MYSQL_PASSWORD_FILE: /secrets/mysql_password
+      MYSQL_ROOT_PASSWORD_FILE: /secrets/mysql_root_password
+      TZ: Europe/Berlin
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    healthcheck:
+      # "ping" ist auch ohne Passwort erfolgreich, sobald der Server läuft
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    volumes:
+      - database_data:/var/lib/mysql
+      - secrets:/secrets:ro
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+volumes:
+  database_data:
+  secrets:
+  app_import:
+  app_backup:
+  app_log:

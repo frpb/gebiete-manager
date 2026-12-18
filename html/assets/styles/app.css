@@ -1,0 +1,623 @@
+body {
+    background-color: var(--bs-tertiary-bg);
+}
+
+/* Farben für Kopfzeile und Seitenleiste je Modus (data-bs-theme auf <html>, Umschalter in der Kopfzeile). */
+:root,
+[data-bs-theme="dark"] {
+    --app-chrome-bg: #1a1d20;
+    --app-hover-bg: rgba(255, 255, 255, 0.06);
+}
+
+[data-bs-theme="light"] {
+    --app-chrome-bg: #ffffff;
+    --app-hover-bg: rgba(0, 0, 0, 0.05);
+}
+
+.app-shell {
+    --app-accent: #dc3545;
+    display: grid;
+    /* Seitenleiste mit ausgeschriebenen Menüpunkten; auf schmalen Bildschirmen nur Symbole (siehe unten). */
+    grid-template-columns: 14.5rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+        "header header"
+        "sidebar content";
+    min-height: 100vh;
+    background-color: var(--bs-body-bg);
+    color: var(--bs-body-color);
+}
+
+.app-header {
+    grid-area: header;
+    height: 3.5rem;
+    background-color: var(--app-chrome-bg);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.app-brand {
+    color: var(--bs-emphasis-color);
+    font-size: 1.25rem;
+    letter-spacing: 0.02em;
+}
+
+.app-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background-color: var(--app-accent);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.app-sidebar {
+    grid-area: sidebar;
+    padding: 0.75rem 0;
+    background-color: var(--app-chrome-bg);
+    border-right: 1px solid var(--bs-border-color);
+}
+
+.app-sidebar .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: 2.75rem;
+    margin: 0.25rem 0.75rem;
+    padding: 0 0.75rem;
+    border-radius: 0.5rem;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+}
+
+/* Einträge dürfen schmaler als ihr Text werden (sonst ragen lange Bezeichnungen über den rechten Rand):
+   Bootstraps .nav bricht um (flex-wrap: wrap) – in einer Spalte würde die Zeile so breit wie der längste Eintrag. */
+.app-sidebar .nav {
+    flex-wrap: nowrap;
+}
+
+.app-sidebar .nav-item,
+.app-sidebar .nav-link {
+    min-width: 0;
+}
+
+.app-nav-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Eingeklapptes Menü (Button in der Kopfzeile, Klasse auf <html>) und schmale Bildschirme:
+   schmale Leiste nur mit Symbolen, Text bleibt für Screenreader und als Tooltip erhalten. */
+.app-sidebar-collapsed .app-shell {
+    grid-template-columns: 4rem minmax(0, 1fr);
+}
+
+.app-sidebar-collapsed .app-sidebar .nav-link {
+    justify-content: center;
+    width: 2.75rem;
+    margin: 0.25rem auto;
+    padding: 0;
+}
+
+.app-sidebar-collapsed .app-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+    .app-shell {
+        grid-template-columns: 4rem minmax(0, 1fr);
+    }
+
+    .app-sidebar .nav-link {
+        justify-content: center;
+        width: 2.75rem;
+        margin: 0.25rem auto;
+        padding: 0;
+    }
+
+    .app-nav-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+    }
+}
+
+.app-sidebar .nav-link:hover {
+    color: var(--bs-emphasis-color);
+    background-color: var(--app-hover-bg);
+}
+
+/* Umschalter Hell/Dunkel: zeigt das Symbol des Modus, in den man wechselt. */
+.app-theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--bs-secondary-color);
+}
+
+.app-theme-toggle:hover,
+.app-theme-toggle:focus-visible {
+    color: var(--bs-emphasis-color);
+    background-color: var(--app-hover-bg);
+}
+
+[data-bs-theme="dark"] .app-theme-icon-dark,
+[data-bs-theme="light"] .app-theme-icon-light {
+    display: none;
+}
+
+.app-sidebar .nav-link.active {
+    color: #fff;
+    background-color: var(--app-accent);
+}
+
+.app-zone-types .nav-link.active {
+    background-color: var(--app-accent);
+}
+
+.app-icon {
+    flex-shrink: 0;
+}
+
+.form-control[readonly] {
+    background-color: var(--bs-tertiary-bg);
+    cursor: not-allowed;
+}
+
+.app-breadcrumb {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.125rem;
+    margin: 0;
+    padding: 0.25rem 0.5rem;
+    background-color: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
+    font-size: 0.875rem;
+}
+
+.app-breadcrumb .breadcrumb-item {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+}
+
+.app-breadcrumb .breadcrumb-item + .breadcrumb-item {
+    padding-left: 0;
+}
+
+.app-breadcrumb .breadcrumb-item + .breadcrumb-item::before {
+    content: '';
+    float: none;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin: 0 0.5rem 0 0.25rem;
+    border-top: 1.5px solid var(--bs-secondary-color);
+    border-right: 1.5px solid var(--bs-secondary-color);
+    transform: rotate(45deg);
+}
+
+.app-breadcrumb .breadcrumb-item a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    color: var(--bs-secondary-color);
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.app-breadcrumb .breadcrumb-item a:hover {
+    background-color: var(--bs-body-bg);
+    color: var(--bs-body-color);
+}
+
+.app-breadcrumb .breadcrumb-item.active {
+    padding: 0.2rem 0.6rem;
+    color: var(--bs-danger);
+    font-weight: 600;
+}
+
+.app-breadcrumb .app-icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+.app-sort-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: inherit;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.app-sort-link:hover {
+    color: var(--bs-emphasis-color);
+}
+
+.app-sort-icon {
+    font-size: 0.7em;
+    opacity: 0.35;
+}
+
+.app-sort-link:hover .app-sort-icon,
+.app-sort-link.active .app-sort-icon {
+    opacity: 1;
+}
+
+.app-sort-link.active {
+    color: var(--bs-emphasis-color);
+}
+
+.app-row-editable {
+    cursor: pointer;
+    user-select: none;
+}
+
+/* Trennlinie vor einer Gruppe im Menü (Postleitzahlen-Bereich unten). */
+.app-sidebar .app-nav-divider {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--bs-border-color);
+}
+
+/* Kompakte Liste (z. B. Partner): niedrige Zeilen, Inhalte einzeilig, kleine Knöpfe. */
+.app-table-compact > :not(caption) > * > * {
+    padding-top: 0.2rem;
+    padding-bottom: 0.2rem;
+    line-height: 1.3;
+}
+
+.app-table-compact .app-btn-icon {
+    padding: 0.05rem 0.3rem;
+}
+
+.app-table-compact .app-btn-icon .app-icon {
+    width: 16px;
+    height: 16px;
+}
+
+.app-table-compact .form-switch,
+.app-table-compact .form-check-input {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+/* Dashboard-Karten: breit genug für die Versionstabelle mit mehreren Download-Spalten (später),
+   aber nicht über die ganze Bildschirmbreite. */
+.app-dashboard-card {
+    max-width: 64rem;
+}
+
+.app-version-table th,
+.app-version-table td {
+    white-space: nowrap;
+}
+
+/* Download-Spalten mit etwas Abstand zueinander */
+.app-version-table .app-version-export {
+    padding-left: 1.5rem;
+}
+
+/* Knopf mit kleinem Symbol und Text (CSV/XLSX, Wiederherstellen) */
+.app-download {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+}
+
+.app-download .app-icon {
+    width: .95rem;
+    height: .95rem;
+}
+
+/* Schloss Lese-/Bearbeiten-Modus (assets/lock_toggle.js) */
+.app-lock {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    /* Höhe wie die kleinen Filterfelder daneben (form-select-sm / btn-sm) */
+    width: 2.25rem;
+    height: calc(1.5em + .5rem + 2px);
+    font-size: .875rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-sm);
+    color: var(--bs-secondary-color);
+    user-select: none;
+    transition: color .15s, border-color .15s, background-color .15s;
+}
+
+.app-lock .app-icon {
+    width: 1.125rem;
+    height: 1.125rem;
+}
+
+a.app-lock {
+    cursor: pointer;
+}
+
+a.app-lock:hover {
+    color: var(--bs-body-color);
+    border-color: var(--bs-body-color);
+}
+
+.app-lock-open {
+    color: var(--bs-success);
+    border-color: var(--bs-success);
+    background-color: rgba(var(--bs-success-rgb), .12);
+}
+
+a.app-lock-open:hover {
+    color: var(--bs-success);
+    border-color: var(--bs-success);
+}
+
+.app-lock-disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.app-lock-busy {
+    opacity: .6;
+    pointer-events: none;
+}
+
+/* Flash-Meldungen oben rechts unter der Kopfzeile (3.5rem), über allen Inhalten. */
+.app-flash-container {
+    top: 3.5rem;
+    z-index: 1090;
+    /* Der Container liegt außerhalb von <body> (assets/flash_toast.js) und erbt dessen Schrift nicht. */
+    font-family: var(--bs-body-font-family);
+    font-size: var(--bs-body-font-size);
+    line-height: var(--bs-body-line-height);
+}
+
+/* Zonenliste nicht über die ganze Bildschirmbreite: 2 × PLZ (10rem) + Wert (ca. 14rem) + Aktionen (12rem). */
+.app-zone-list {
+    max-width: 46rem;
+}
+
+/* Zonenliste: feste Spaltenbreiten, damit Ansichts- und Bearbeiten-Zeile gleich breit sind. */
+.app-zone-table {
+    table-layout: fixed;
+    min-width: 36rem;
+}
+
+.app-zone-table .app-zone-col-zip {
+    width: 10rem;
+}
+
+/* Internationale Zonen: 5 Spalten + Aktionen. */
+.app-izone-list {
+    max-width: 50rem;
+}
+
+.app-izone-table {
+    min-width: 38rem;
+}
+
+.app-izone-table .app-izone-col-country { width: 5rem; }
+.app-izone-table .app-izone-col-zip { width: 7.5rem; }
+.app-izone-table .app-izone-col-zone { width: 5.5rem; }
+
+/* Karte (PLZ-Gebiete): Karte links, Partnerliste rechts; auf schmalen Bildschirmen untereinander. */
+.app-map-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1rem; }
+.app-map-wrapper { position: relative; }
+.app-map { height: calc(100vh - 13rem); min-height: 28rem; border-radius: var(--bs-border-radius); border: 1px solid var(--bs-border-color); }
+.app-map-status { position: absolute; top: .75rem; left: 50%; transform: translateX(-50%); z-index: 1000; padding: .25rem .75rem;
+    background: var(--bs-body-bg); border-radius: var(--bs-border-radius); box-shadow: var(--bs-box-shadow-sm); }
+.app-map-status[hidden] { display: none; }
+.app-map-sidebar { height: calc(100vh - 13rem); min-height: 28rem; }
+.app-map-partners { overflow-y: auto; flex: 1 1 auto; }
+.app-map-partner { display: grid; grid-template-columns: .8rem auto 3rem minmax(0, 1fr) auto; align-items: center; gap: .4rem; width: 100%;
+    padding: .2rem .35rem; border: 0; border-radius: var(--bs-border-radius-sm); background: none; color: inherit; text-align: left; }
+.app-map-partner:hover { background: var(--bs-tertiary-bg); }
+.app-map-partner.active { background: var(--bs-secondary-bg); font-weight: 600; }
+.app-map-partner-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-map-partner-count { color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.app-map-swatch { display: inline-block; width: .85rem; height: .85rem; border-radius: 2px; vertical-align: -.1rem; margin-right: .25rem; }
+.app-map-sidebar [hidden] { display: none !important; } /* sonst gewinnt .d-flex */
+.app-map-check { font-weight: 700; color: var(--bs-success); }
+.app-map-details-view { overflow-y: auto; }
+.app-map-details-title { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
+    color: var(--bs-secondary-color); border-top: 1px solid var(--bs-border-color); padding-top: .5rem; margin: .75rem 0 .35rem; }
+.app-map-dl { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .1rem .5rem; margin-bottom: .5rem; }
+.app-map-dl dt { font-weight: 400; color: var(--bs-secondary-color); }
+.app-map-dl dd { margin: 0; }
+.app-map-label { font-size: .7rem; font-weight: 700; color: #212529; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; white-space: nowrap;
+    transform: translate(-50%, -50%); }
+@media (max-width: 991.98px) {
+    .app-map-layout { grid-template-columns: 1fr; }
+    .app-map-sidebar { height: auto; max-height: 20rem; }
+}
+
+/* Partner-Standort auf der Karte: Punkt in Partnerfarbe mit dunklem Rand, inaktive Partner gestrichelt. */
+.app-map-location span {
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 3px solid #111;
+    box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, .5);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+.app-map-location.inactive span { border-style: dashed; border-color: #666; }
+
+/* Vollbild (postal_area_map_controller.js#toggleFullscreen): Karte + Seitenleiste füllen den Bildschirm bzw.
+   ohne Fullscreen-API das Browserfenster. */
+.app-map-fullscreen-exit { display: none; }
+.app-map-layout.app-map-fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 1080;
+    height: 100vh;
+    padding: .5rem;
+    background-color: var(--bs-body-bg);
+}
+.app-map-layout.app-map-fullscreen .app-map,
+.app-map-layout.app-map-fullscreen .app-map-sidebar { height: calc(100vh - 1rem); max-height: none; }
+.app-map-layout.app-map-fullscreen .app-map-fullscreen-exit {
+    display: block;
+    position: absolute;
+    top: .6rem;
+    right: .6rem;
+    z-index: 1000;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .4);
+}
+html.app-map-fullscreen-open { overflow: hidden; }
+
+/* Druck der Karte auf A4 (postal_area_map_controller.js#print): Während des Druckens steht auf <html> die Klasse
+   app-map-print-mode (+ app-map-print-landscape/-portrait). Die Größen gelten auf dem Bildschirm und im Druck gleich,
+   damit Leaflet den Ausschnitt in der Druckgröße zeichnet. Bedruckbar: quer 281 × 194 mm, hoch 194 × 281 mm (Rand 8 mm). */
+.app-map-print-header, .app-map-print-legend { display: none; }
+html.app-map-print-mode, html.app-map-print-mode body { background: #fff; }
+html.app-map-print-mode .app-header,
+html.app-map-print-mode .app-sidebar,
+html.app-map-print-mode .sf-toolbar,
+html.app-map-print-mode .app-map-page > .d-flex,
+html.app-map-print-mode .app-map-page > p,
+html.app-map-print-mode .app-map-sidebar,
+html.app-map-print-mode .app-map-status,
+html.app-map-print-mode .leaflet-control-zoom,
+html.app-map-print-mode .flash-container,
+html.app-map-print-mode .toast-container { display: none !important; }
+html.app-map-print-mode .app-shell { display: block; min-height: 0; background: #fff; }
+html.app-map-print-mode .app-content { padding: 0 !important; }
+html.app-map-print-mode .app-map-page { color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html.app-map-print-mode .app-map-print-header { display: flex; justify-content: space-between; gap: 4mm; align-items: baseline;
+    height: 9mm; margin-bottom: 2mm; border-bottom: .3mm solid #000; font-size: 9pt; }
+html.app-map-print-mode .app-map-print-header strong { font-size: 12pt; }
+html.app-map-print-mode .app-map-print-legend { display: block; font-size: 6.5pt; line-height: 1.3; }
+html.app-map-print-mode .app-map-print-legend h2 { font-size: 8pt; font-weight: 700; margin: 0 0 1mm; }
+html.app-map-print-mode .app-map-print-legend ul { list-style: none; margin: 0; padding: 0; }
+html.app-map-print-mode .app-map-print-legend li { break-inside: avoid; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.app-map-print-mode .app-map-print-legend .app-map-swatch { width: 2.6mm; height: 2.6mm; border: .1mm solid #666; }
+html.app-map-print-mode .app-map { min-height: 0; border-radius: 0; border: .3mm solid #000; }
+html.app-map-print-mode .app-map-label { font-size: 7pt; }
+html.app-map-print-mode.app-map-print-landscape .app-map-layout { grid-template-columns: 190mm 87mm; gap: 4mm; width: 281mm; }
+html.app-map-print-mode.app-map-print-landscape .app-map-page { width: 281mm; }
+html.app-map-print-mode.app-map-print-landscape .app-map { width: 190mm; height: 182mm; }
+html.app-map-print-mode.app-map-print-landscape .app-map-print-legend ul { columns: 2; column-gap: 3mm; }
+html.app-map-print-mode .app-map-print-legend .app-map-location { display: inline-block; vertical-align: middle; margin-right: 1mm; }
+html.app-map-print-mode .app-map-print-legend .app-map-location span { width: 3mm; height: 3mm; border-width: .6mm; box-shadow: none; }
+html.app-map-print-mode.app-map-print-portrait .app-map-layout { grid-template-columns: 194mm; gap: 3mm; width: 194mm; }
+html.app-map-print-mode.app-map-print-portrait .app-map-page { width: 194mm; }
+html.app-map-print-mode.app-map-print-portrait .app-map { width: 194mm; height: 188mm; }
+html.app-map-print-mode.app-map-print-portrait .app-map-print-legend ul { columns: 5; column-gap: 2.5mm; }
+@media print {
+    html.app-map-print-mode .app-map-layout { break-inside: avoid; }
+}
+
+/* Aufschläge: 6 Spalten + Aktionen. */
+.app-surcharge-list {
+    max-width: 60rem;
+}
+
+.app-surcharge-table {
+    min-width: 44rem;
+}
+
+.app-surcharge-table .app-surcharge-col-country { width: 5rem; }
+.app-surcharge-table .app-surcharge-col-zip { width: 7.5rem; }
+.app-surcharge-table .app-surcharge-col-type { width: 8rem; }
+.app-surcharge-table .app-surcharge-col-value { width: 7.5rem; }
+
+/* Knapp so breit wie "Speichern" + "Abbrechen" (breitestes Button-Paar). */
+.app-zone-table .app-zone-col-actions {
+    width: 12rem;
+}
+
+/* Hinweis auf Überschneidungen von PLZ-Bereichen (Zonenliste) */
+.app-overlap-icon {
+    display: inline-flex;
+    vertical-align: -.125em;
+    margin-left: .25rem;
+    cursor: help;
+}
+
+.app-overlap-icon .app-icon,
+.app-overlap-summary .app-icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+/* Quadratische Icon-Knöpfe (Bearbeiten, Kopieren, Löschen), gleiche Höhe wie btn-sm */
+.app-btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(1.5em + .5rem + 2px);
+    height: calc(1.5em + .5rem + 2px);
+    padding: 0;
+    vertical-align: middle;
+}
+
+.app-btn-icon .app-icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+.app-row-actions > * + * {
+    margin-left: .25rem;
+}
+
+.app-zone-table td {
+    overflow-wrap: anywhere;
+}
+
+/*
+ * Einheitliche Zeilenhöhe in Lese- und Bearbeiten-Modus: Zellen mit kleinen Knöpfen bzw.
+ * Eingabefeldern (31px) wären mit dem normalen Zellenabstand höher als reine Textzeilen.
+ * Weniger Abstand oben/unten + feste Mindesthöhe = alle Zeilen gleich hoch (Fehlermeldungen
+ * im Bearbeiten-Formular dürfen die Zeile weiterhin vergrößern).
+ */
+.app-zone-table > tbody > tr > td {
+    height: 2.5625rem;
+    padding-top: .25rem;
+    padding-bottom: .25rem;
+}
+
+.pagination {
+    --bs-pagination-active-bg: var(--app-accent);
+    --bs-pagination-active-border-color: var(--app-accent);
+}
+
+.app-content {
+    grid-area: content;
+    min-width: 0;
+}
+
+.login-page {
+    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+}
+
+.login-card {
+    max-width: 960px;
+    border-radius: 1rem;
+}
+
+.login-brand {
+    background: linear-gradient(160deg, #1e40af 0%, #7c3aed 100%);
+}

@@ -1,0 +1,105 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block content %}
+    {% import 'macros/listing.html.twig' as listing %}
+    <div class="mb-4">
+        <h1 class="h3 mb-1">Postleitzahlen</h1>
+        <p class="text-body-secondary mb-0">
+            Postleitzahlen und Orte je Land (Deutschland: Deutsche Post)
+            {%- if total %} – {{ total|number_format(0, ',', '.') }} Einträge, Stand {{ source }}{% endif %}.
+        </p>
+    </div>
+
+    <form class="d-flex flex-wrap align-items-end gap-2 mb-3" method="get" action="{{ path('app_postal_code_index') }}" data-turbo-action="advance" aria-label="Postleitzahlen suchen">
+        <div>
+            <label class="form-label small mb-1" for="postal-code-search">PLZ, PLZ-Bereich oder Ort</label>
+            <input class="form-control form-control-sm" type="search" id="postal-code-search" name="q" value="{{ search }}" maxlength="60"
+                   placeholder="z. B. 970, 33100-33104 oder Würzburg" title="PLZ-Anfang (970), Bereich von-bis (33100-33104) oder Teil von Ort, Ortsteil oder Gemeinde" autocomplete="off" autofocus style="min-width: 18rem;">
+        </div>
+        <div>
+            <label class="form-label small mb-1" for="postal-code-country">Land</label>
+            <select class="form-select form-select-sm" id="postal-code-country" name="country" onchange="this.form.requestSubmit()">
+                <option value="">Alle</option>
+                {% for country in countries %}
+                    <option value="{{ country.code }}"{{ country.code == currentCountry ? ' selected' }}>{{ country.name }} ({{ country.code }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="form-label small mb-1" for="postal-code-state">Bundesland</label>
+            <select class="form-select form-select-sm" id="postal-code-state" name="state" onchange="this.form.requestSubmit()">
+                <option value="">Alle</option>
+                {% for state in states %}
+                    <option value="{{ state }}"{{ state == currentState ? ' selected' }}>{{ state }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="form-label small mb-1" for="postal-code-art">Art</label>
+            <select class="form-select form-select-sm" id="postal-code-art" name="art" onchange="this.form.requestSubmit()">
+                <option value="">Alle</option>
+                {% for type in types %}
+                    <option value="{{ type }}"{{ type == currentType ? ' selected' }}>{{ type }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button class="btn btn-danger btn-sm" type="submit">Suchen</button>
+        {% if search or currentCountry or currentState or currentType %}
+            <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_postal_code_index') }}">Zurücksetzen</a>
+        {% endif %}
+    </form>
+
+    {% if total == 0 %}
+        <div class="alert alert-secondary">Es sind noch keine Postleitzahlen importiert. Import: <code>php bin/console app:postal-code:import var/DFBASIC_….txt</code></div>
+    {% endif %}
+
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle">
+            <thead>
+                <tr>
+                    {{ listing.th(rows, 'country', 'Land') }}
+                    {{ listing.th(rows, 'plz', 'PLZ') }}
+                    {{ listing.th(rows, 'ort', 'Ort') }}
+                    {{ listing.th(rows, 'ortsteil', 'Ortsteil') }}
+                    {{ listing.th(rows, 'kreis', 'Kreis / Gemeinde') }}
+                    {{ listing.th(rows, 'bundesland', 'Bundesland') }}
+                    {{ listing.th(rows, 'art', 'Art') }}
+                </tr>
+            </thead>
+            <tbody>
+                {% for postalCode in rows %}
+                    <tr>
+                        <td><span class="badge text-bg-dark" title="{{ postalCode.country.name }}">{{ postalCode.country.code }}</span></td>
+                        <td class="font-monospace">{{ postalCode.plz }}</td>
+                        <td>
+                            {{ postalCode.oname }}{% if postalCode.ozusatz %} <span class="text-body-secondary">{{ postalCode.ozusatz }}</span>{% endif %}
+                        </td>
+                        <td>{{ postalCode.ortsteil ?? '–' }}</td>
+                        <td class="small">
+                            <div>{{ postalCode.kreis ?? '–' }}</div>
+                            {% if postalCode.gemeinde and postalCode.gemeinde != postalCode.kreis %}<div class="text-body-secondary">{{ postalCode.gemeinde }}</div>{% endif %}
+                        </td>
+                        <td class="small">
+                            <div>{{ postalCode.bundesland ?? '–' }}</div>
+                            {% if postalCode.regierungsbezirk %}<div class="text-body-secondary">{{ postalCode.regierungsbezirk }}</div>{% endif %}
+                        </td>
+                        <td class="small">
+                            {% if postalCode.plzArt == 'Zustellung' %}
+                                {{ postalCode.plzArt }}
+                            {% else %}
+                                <span class="badge text-bg-secondary">{{ postalCode.plzArt }}</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    {% if total > 0 %}
+                        <tr>
+                            <td colspan="7" class="text-center text-body-secondary py-4">Keine Postleitzahl gefunden.</td>
+                        </tr>
+                    {% endif %}
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {{ listing.pager(rows) }}
+{% endblock %}

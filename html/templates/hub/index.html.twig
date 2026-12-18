@@ -1,0 +1,52 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block content %}
+    {% import 'macros/listing.html.twig' as listing %}
+    {% import 'macros/icon.html.twig' as icons %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Hubs</h1>
+            <p class="text-body-secondary mb-0">Hubs, an denen Partner teilnehmen. Die Teilnahme wird in der Partnerliste angehakt.</p>
+        </div>
+        <a class="btn btn-danger" href="{{ path('app_hub_new', rows.params) }}">Neuer Hub</a>
+    </div>
+
+    <div class="table-responsive" style="max-width: 46rem;">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    {{ listing.th(rows, 'sort', 'Reihenfolge') }}
+                    {{ listing.th(rows, 'code', 'Kürzel') }}
+                    {{ listing.th(rows, 'name', 'Name') }}
+                    {{ listing.th(rows, 'partners', 'Partner') }}
+                    <th scope="col" class="text-end">Aktionen</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    {% set hub = row.hub %}
+                    <tr class="app-row-editable" title="Doppelklick zum Bearbeiten">
+                        <td>{{ hub.sortOrder }}</td>
+                        <td><span class="badge text-bg-dark">{{ hub.code }}</span></td>
+                        <td>{{ hub.name }}</td>
+                        <td>{{ row.partnerCount }}</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-outline-secondary btn-sm visually-hidden-focusable" data-row-edit href="{{ path('app_hub_edit', {code: hub.code}|merge(rows.params)) }}">Bearbeiten</a>
+                            <form class="d-inline" method="post" action="{{ path('app_hub_delete', {code: hub.code}|merge(rows.params)) }}"
+                                  data-turbo-confirm="Den Hub {{ hub.label }} wirklich löschen?{{ row.partnerCount > 0 ? ' Die Teilnahme von ' ~ row.partnerCount ~ ' Partner(n) an diesem Hub wird dabei entfernt.' }}"
+                                  data-confirm-title="Hub löschen" data-confirm-button="Löschen" data-confirm-variant="danger">
+                                <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                                <button class="btn btn-outline-danger btn-sm app-btn-icon" type="submit" title="Hub löschen" aria-label="Hub {{ hub.label }} löschen">{{ icons.icon('trash') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5" class="text-center text-body-secondary py-4">Noch keine Hubs vorhanden.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {{ listing.pager(rows) }}
+{% endblock %}

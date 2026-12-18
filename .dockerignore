@@ -1,0 +1,15 @@
+.git
+.idea
+html/.idea
+html/vendor
+html/var
+html/.env.local
+html/.env.*.local
+html/.env.local.php
+html/composer.phar
+html/.phpunit.cache
+html/public/assets
+html/public/bundles
+html/assets/vendor
+**/*.sql
+**/*.sql.gz

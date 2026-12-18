@@ -1,0 +1,102 @@
+{% extends 'layout/app.html.twig' %}
+
+{% macro addressFields(form) %}
+    <div class="row g-3">
+        <div class="col-12">{{ form_row(form.name) }}</div>
+        <div class="col-12">{{ form_row(form.street) }}</div>
+        <div class="col-sm-4">{{ form_row(form.postcode) }}</div>
+        <div class="col-sm-8">{{ form_row(form.location) }}</div>
+        <div class="col-12">{{ form_row(form.country) }}</div>
+    </div>
+{% endmacro %}
+
+{% block content %}
+    {% import _self as helpers %}
+    {% set title = partner ? 'Partner bearbeiten' : 'Neuer Partner' %}
+    <div class="mb-4">
+        {% include 'layout/_breadcrumb.html.twig' with {items: [{label: 'Partner', url: path('app_partner_index', list_query())}, {label: title}]} only %}
+        <h1 class="h3 mt-2 mb-1">{{ title }}</h1>
+        {% if partner %}
+            <p class="text-body-secondary mb-0">{{ partner.label }}</p>
+        {% endif %}
+    </div>
+
+    {{ form_start(form) }}
+        {{ form_errors(form) }}
+        <div class="card shadow-sm mb-3" style="max-width: 42rem;">
+            <div class="card-body p-4">
+                <div class="row g-3">
+                    <div class="col-sm-4">{{ form_row(form.relId) }}</div>
+                    <div class="col-sm-3">{{ form_row(form.shortName) }}</div>
+                    <div class="col-sm-5">{{ form_row(form.name) }}</div>
+                    <div class="col-sm-6">{{ form_row(form.vatId) }}</div>
+                    <div class="col-sm-6">{{ form_row(form.phone) }}</div>
+                    <div class="col-12">{{ form_row(form.active) }}</div>
+                    <div class="col-12">
+                        {{ form_label(form.hubs) }}
+                        <div class="d-flex flex-wrap gap-3">
+                            {% for hub in form.hubs %}{{ form_row(hub, {row_attr: {class: 'mb-0'}}) }}{% endfor %}
+                        </div>
+                        {{ form_errors(form.hubs) }}
+                    </div>
+                    <div class="col-12">
+                        {{ form_label(form.excludedProducts) }}
+                        <div class="d-flex flex-wrap gap-3">
+                            {% for product in form.excludedProducts %}{{ form_row(product, {row_attr: {class: 'mb-0'}}) }}{% endfor %}
+                        </div>
+                        {{ form_help(form.excludedProducts) }}
+                        {{ form_errors(form.excludedProducts) }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-3" style="max-width: 42rem;" data-controller="partner-location"
+             data-partner-location-center-url-value="{{ path('app_postal_area_map_center', {postalCode: '00000'}) }}">
+            <div class="card-body p-4">
+                <h2 class="h6 mb-1">Standort (Karte-DE)</h2>
+                <p class="small text-body-secondary mb-3">
+                    Wird auf der Karte als Punkt angezeigt. Koordinaten z. B. aus einer Kartenanwendung kopieren
+                    („48.137154, 11.576124“ in das Feld Breitengrad einfügen füllt beide Felder) oder den Mittelpunkt der PLZ übernehmen.
+                </p>
+                <div class="row g-3 align-items-start">
+                    <div class="col-sm-4">{{ form_row(form.latitude) }}</div>
+                    <div class="col-sm-4">{{ form_row(form.longitude) }}</div>
+                    <div class="col-sm-4">
+                        <label class="form-label d-none d-sm-block">&nbsp;</label>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-action="partner-location#fromPostalCode"
+                                    title="Mittelpunkt der PLZ der Lieferadresse (sonst Rechnungsadresse) übernehmen">PLZ-Mittelpunkt</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-action="partner-location#clear" title="Standort leeren" aria-label="Standort leeren">×</button>
+                        </div>
+                        <div class="small mt-1" data-partner-location-target="status"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-3" style="max-width: 42rem;">
+            <div class="card-body p-4">
+                <h2 class="h6 mb-3">Rechnungsadresse</h2>
+                {{ form_errors(form.billingAddress) }}
+                {{ helpers.addressFields(form.billingAddress) }}
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-3" style="max-width: 42rem;">
+            <div class="card-body p-4">
+                {{ form_row(form.hasDeliveryAddress, {attr: {onchange: "document.getElementById('partner-delivery-address').hidden = !this.checked"}}) }}
+                <div id="partner-delivery-address" class="mt-3"{{ form.hasDeliveryAddress.vars.data ? '' : ' hidden' }}>
+                    <h2 class="h6 mb-3">Lieferadresse</h2>
+                    {{ form_errors(form.deliveryAddress) }}
+                    {{ helpers.addressFields(form.deliveryAddress) }}
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2">
+            <button class="btn btn-danger" type="submit">Speichern</button>
+            <a class="btn btn-outline-secondary" href="{{ path('app_partner_index', list_query()) }}">Abbrechen</a>
+        </div>
+    {{ form_end(form) }}
+{% endblock %}

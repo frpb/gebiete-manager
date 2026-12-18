@@ -1,0 +1,54 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block content %}
+    {% import 'macros/listing.html.twig' as listing %}
+    {% import 'macros/icon.html.twig' as icons %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Produkte</h1>
+            <p class="text-body-secondary mb-0">Produkte, die Partner ausschließen können. Der Produktausschluss wird am Partner hinterlegt.</p>
+        </div>
+        <a class="btn btn-danger" href="{{ path('app_product_new', rows.params) }}">Neues Produkt</a>
+    </div>
+
+    <div class="table-responsive" style="max-width: 46rem;">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    {{ listing.th(rows, 'sort', 'Reihenfolge') }}
+                    {{ listing.th(rows, 'code', 'Produkt') }}
+                    {{ listing.th(rows, 'name', 'Bezeichnung') }}
+                    {{ listing.th(rows, 'active', 'Status') }}
+                    {{ listing.th(rows, 'partners', 'Ausgeschlossen bei') }}
+                    <th scope="col" class="text-end">Aktionen</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    {% set product = row.product %}
+                    <tr class="app-row-editable{{ product.active ? '' : ' text-body-secondary' }}" title="Doppelklick zum Bearbeiten">
+                        <td>{{ product.sortOrder }}</td>
+                        <td><span class="badge text-bg-dark">{{ product.code }}</span></td>
+                        <td>{{ product.name ?? '–' }}</td>
+                        <td>{% if product.active %}<span class="badge text-bg-success">aktiv</span>{% else %}<span class="badge text-bg-secondary" title="Im Download osl_gebiete überall 0">deaktiviert</span>{% endif %}</td>
+                        <td>{{ row.partnerCount }} Partner</td>
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-outline-secondary btn-sm visually-hidden-focusable" data-row-edit href="{{ path('app_product_edit', {code: product.code}|merge(rows.params)) }}">Bearbeiten</a>
+                            <form class="d-inline" method="post" action="{{ path('app_product_delete', {code: product.code}|merge(rows.params)) }}"
+                                  data-turbo-confirm="Das Produkt {{ product.label }} wirklich löschen?{{ row.partnerCount > 0 ? ' Der Produktausschluss bei ' ~ row.partnerCount ~ ' Partner(n) wird dabei entfernt.' }}"
+                                  data-confirm-title="Produkt löschen" data-confirm-button="Löschen" data-confirm-variant="danger">
+                                <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                                <button class="btn btn-outline-danger btn-sm app-btn-icon" type="submit" title="Produkt löschen" aria-label="Produkt {{ product.label }} löschen">{{ icons.icon('trash') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="6" class="text-center text-body-secondary py-4">Noch keine Produkte vorhanden.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {{ listing.pager(rows) }}
+{% endblock %}

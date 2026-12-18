@@ -1,0 +1,199 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block flashes %}{% endblock %}
+
+{% block content %}
+    {# Neue Zeilen und Kopien nur im aktuellen Bestand – gesicherte Versionen sind schreibgeschützt. #}
+    {% set canCreate = editMode and currentCountry and currentCountry.active and currentVersion is null %}
+    {% import 'macros/listing.html.twig' as listing %}
+    {% import 'macros/icon.html.twig' as icons %}
+
+    <turbo-frame id="zone-list">
+    {# Kompakte Breite statt ganzer Bildschirmbreite: Filter, Tabelle und Pager bleiben bündig. #}
+    <div class="app-zone-list">
+    {# Im Frame, damit die Überschrift beim Wechsel des Zonentyps mitwechselt. #}
+    <div class="mb-4">
+        <h1 class="h3 mb-1">{{ currentType.heading }}</h1>
+        {% if currentType.notice %}
+            <p class="small fst-italic text-body-secondary mb-0">{{ currentType.notice|nl2br }}</p>
+        {% endif %}
+    </div>
+
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            <form class="d-flex flex-wrap align-items-end gap-2 app-zone-filter" method="get" action="{{ path('app_zone_index') }}" data-turbo-action="advance" aria-label="Zonen filtern">
+                <div>
+                    <label class="form-label small mb-1" for="zone-filter-type">Zonentyp</label>
+                    <select class="form-select form-select-sm" id="zone-filter-type" name="type" onchange="this.form.requestSubmit()">
+                        {% for type in types %}
+                            <option value="{{ type.code }}"{{ type.code == currentType.code ? ' selected' }}>{{ type.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label small mb-1" for="zone-filter-country">Land</label>
+                    <select class="form-select form-select-sm" id="zone-filter-country" name="country" onchange="this.form.requestSubmit()">
+                        {% for country in countries %}
+                            <option value="{{ country.code }}"{{ currentCountry and country.code == currentCountry.code ? ' selected' }}>{{ country.label }}{{ country.active ? '' : ' – deaktiviert' }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% if versions is not empty %}
+                    <div>
+                        <label class="form-label small mb-1" for="zone-filter-version">Version</label>
+                        <select class="form-select form-select-sm" id="zone-filter-version" name="version" onchange="this.form.requestSubmit()">
+                            <option value="">Aktuell</option>
+                            {% for version in versions %}
+                                {% set versionValue = version.validTo|date('Y-m-d') %}
+                                <option value="{{ versionValue }}"{{ currentVersion and currentVersion|date('Y-m-d') == versionValue ? ' selected' }}>gültig bis {{ version.validTo|date('d.m.Y') }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+                {% if editMode %}<input type="hidden" name="mode" value="edit">{% endif %}
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Filtern</button>
+            </form>
+            {# Schloss: zu = Lese-Modus, offen = Bearbeiten-Modus. Umschalten per Doppelklick (assets/lock_toggle.js). #}
+            {% if currentVersion %}
+                <span class="badge text-bg-secondary align-self-center" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig bis {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
+            {% elseif canEdit %}
+                {% set lockTitle = editMode ? 'Bearbeiten freigeschaltet – Doppelklick zum Sperren' : 'Nur Lesen – Doppelklick zum Bearbeiten' %}
+                <a class="app-lock{{ editMode ? ' app-lock-open' }}" href="{{ path('app_zone_index', lockToggleParams) }}" data-lock-toggle data-turbo-action="advance"
+                   role="button" title="{{ lockTitle }}" aria-label="{{ lockTitle }}" aria-pressed="{{ editMode ? 'true' : 'false' }}">
+                    {{ icons.icon(editMode ? 'lock-open' : 'lock') }}
+                </a>
+            {% else %}
+                <span class="app-lock app-lock-disabled" title="Nur Lesen – keine Berechtigung zum Bearbeiten">
+                    {{ icons.icon('lock') }}<span class="visually-hidden">Nur Lesen – keine Berechtigung zum Bearbeiten</span>
+                </span>
+            {% endif %}
+        </div>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            {# Aneinandergrenzende Bereiche mit gleichem Wert zusammenfassen (ZoneCompressor); Anzahl als Vorschau. #}
+            {% if compressPreview %}
+                {% set mergeable = compressPreview.zones - compressPreview.after %}
+                <form method="post" action="{{ path('app_zone_compress', listParams) }}" class="m-0"
+                      data-turbo-confirm="{{ currentCountry.code }}, {{ currentType.label }}: {{ compressPreview.chains }} {{ compressPreview.chains == 1 ? 'Gruppe' : 'Gruppen' }} aneinandergrenzender Bereiche mit gleichem Wert zusammenfassen ({{ compressPreview.zones }} → {{ compressPreview.after }} Einträge)? Für keine PLZ ändert sich dabei ein Wert."
+                      data-confirm-title="Bereiche komprimieren" data-confirm-button="Komprimieren" data-confirm-variant="danger">
+                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                    <button class="btn btn-outline-secondary" type="submit"{{ mergeable == 0 ? ' disabled' }}
+                            title="{{ mergeable == 0 ? 'Keine aneinandergrenzenden Bereiche mit gleichem Wert' : mergeable ~ ' Einträge lassen sich einsparen' }}">
+                        Bereiche komprimieren{% if mergeable > 0 %} <span class="badge text-bg-secondary">{{ mergeable }}</span>{% endif %}
+                    </button>
+                </form>
+            {% endif %}
+            {% if canCreate %}<a class="btn btn-danger" href="{{ path('app_zone_new', listParams) }}">Neue Zeile</a>{% endif %}
+        </div>
+    </div>
+
+    {% include 'layout/_flashes.html.twig' %}
+    {% if overlapCount > 0 %}
+        <p class="small text-warning d-flex align-items-center gap-1 mb-2 app-overlap-summary" role="status">
+            {{ icons.icon('alert') }}
+            {{ overlapCount }} {{ overlapCount == 1 ? 'Eintrag überschneidet' : 'Einträge überschneiden' }} sich mit anderen PLZ-Bereichen in diesem Land.
+        </p>
+    {% endif %}
+    <div class="table-responsive">
+        {# Feste Spaltenbreiten: beim Wechsel in den Bearbeiten-Modus verschieben sich die Spalten nicht. #}
+        <table class="table table-hover align-middle app-zone-table">
+            <colgroup>
+                <col class="app-zone-col-zip">
+                <col class="app-zone-col-zip">
+                <col>
+                {% if editMode %}<col class="app-zone-col-actions">{% endif %}
+            </colgroup>
+            <thead>
+                <tr>
+                    {{ listing.th(zones, 'zipFrom', 'PLZ von') }}
+                    {{ listing.th(zones, 'zipTo', 'PLZ bis') }}
+                    {{ listing.th(zones, 'value', valueLabel) }}
+                    {% if editMode %}<th scope="col" class="text-end">Aktionen</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% if form and formPosition == 'top' %}
+                    {% include 'zone/_form_row.html.twig' with {form: form, listParams: listParams, valueLabel: valueLabel, valuePlaceholder: valuePlaceholder, isPartnerType: isPartnerType, isProductType: isProductType} only %}
+                {% endif %}
+                {% for zone in zones %}
+                    {% if form and formPosition == 'edit' and formAnchorId == zone.id %}
+                        {% include 'zone/_form_row.html.twig' with {form: form, listParams: listParams, valueLabel: valueLabel, valuePlaceholder: valuePlaceholder, isPartnerType: isPartnerType, isProductType: isProductType} only %}
+                    {% else %}
+                        {# Nur aktuelle Versionen (gültig bis leer) sind bearbeitbar; abgeschlossene erscheinen grau. #}
+                        {% if not zone.editable %}
+                            <tr class="text-body-secondary app-row-closed" title="Abgeschlossene Version (gültig bis {{ zone.validTo|date('d.m.Y') }}) – nicht bearbeitbar">
+                        {% elseif editMode %}
+                            <tr class="app-row-editable" title="Doppelklick zum Bearbeiten">
+                        {% else %}
+                            <tr>
+                        {% endif %}
+                            {% set zoneOverlaps = overlaps[zone.id] ?? [] %}
+                            <td>
+                                {{ zone.zipFrom ?? '–' }}
+                                {% if zoneOverlaps is not empty %}
+                                    {% set overlapText = 'Überschneidet sich mit ' ~ (zoneOverlaps|map(o => o.label ~ ' (' ~ (o.value ?? '–') ~ ')')|join(', ')) %}
+                                    <span class="app-overlap-icon text-warning" title="{{ overlapText }}">{{ icons.icon('alert') }}<span class="visually-hidden">{{ overlapText }}</span></span>
+                                {% endif %}
+                            </td>
+                            <td>{{ zone.zipTo ?? '–' }}</td>
+                            <td>{% if zone.value is null %}–{% elseif zone.isHourType %}{{ zone.value ~ ' Std.' }}{% else %}{{ zone.value }}{% endif %}</td>
+                            {% if editMode %}
+                            {% set zoneLabel = zone.label %}
+                            {# Aktionen als Icon-Knöpfe; Beschriftung per title (Tooltip) und aria-label für Screenreader. #}
+                            <td class="text-end text-nowrap app-row-actions">
+                                {% if zone.editable %}
+                                    {# Bearbeiten per Doppelklick auf die Zeile; der Link bleibt nur für die Tastatur (bei Fokus sichtbar). #}
+                                    <a class="btn btn-outline-secondary btn-sm app-btn-icon visually-hidden-focusable" data-row-edit href="{{ path('app_zone_edit', {id: zone.id}|merge(listParams)) }}"
+                                       title="Bearbeiten" aria-label="Eintrag {{ zoneLabel }} bearbeiten">{{ icons.icon('pencil') }}</a>
+                                {% endif %}
+                                {# Kopieren ist auch bei abgeschlossenen Versionen möglich – die Kopie ist eine neue aktuelle Version. #}
+                                {% if canCreate %}
+                                    <a class="btn btn-outline-secondary btn-sm app-btn-icon" href="{{ path('app_zone_new', {copy: zone.id}|merge(listParams)) }}"
+                                       title="Kopieren" aria-label="Eintrag {{ zoneLabel }} kopieren">{{ icons.icon('copy') }}</a>
+                                {% endif %}
+                                {% if zone.editable %}
+                                <form class="d-inline" method="post" action="{{ path('app_zone_delete', {id: zone.id}|merge(listParams)) }}" data-turbo-action="advance"
+                                      data-turbo-confirm="Möchten Sie den Eintrag {{ zoneLabel }} löschen?"
+                                      data-confirm-title="Eintrag löschen" data-confirm-button="Löschen" data-confirm-variant="danger">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                                    <button class="btn btn-outline-danger btn-sm app-btn-icon" type="submit" title="Löschen" aria-label="Eintrag {{ zoneLabel }} löschen">{{ icons.icon('trash') }}</button>
+                                </form>
+                                {% endif %}
+                            </td>
+                            {% endif %}
+                        </tr>
+                    {% endif %}
+                    {% if form and formPosition == 'copy' and formAnchorId == zone.id %}
+                        {% include 'zone/_form_row.html.twig' with {form: form, listParams: listParams, valueLabel: valueLabel, valuePlaceholder: valuePlaceholder, isPartnerType: isPartnerType, isProductType: isProductType} only %}
+                    {% endif %}
+                {% endfor %}
+                {% if zones is empty and not form %}
+                    <tr>
+                        <td colspan="{{ editMode ? 4 : 3 }}" class="text-center text-body-secondary py-4">
+                            {% if currentCountry %}Für dieses Land sind noch keine Einträge vorhanden.{% else %}Es gibt keine aktiven Länder. Bitte zuerst unter <a href="{{ path('app_country_index') }}" data-turbo-frame="_top">Länder</a> ein Land anlegen oder aktivieren.{% endif %}
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+        {# Vorschläge für das Systempartner-Feld der Formularzeile: Wert = Kürzel, Text = Name. #}
+        {% if form and isPartnerType %}
+            <datalist id="zone-partner-options">
+                {% for partner in partnerOptions %}
+                    <option value="{{ partner.shortName }}" label="{{ partner.name }}"></option>
+                {% endfor %}
+            </datalist>
+        {% endif %}
+        {# Vorschläge für das Produkt-Feld: Das Feld (Stimulus "product-suggest") setzt das bisher Getippte
+           bis zum letzten | vor jeden Vorschlag, so lassen sich mehrere Produkte nacheinander wählen. #}
+        {% if form and isProductType %}
+            <datalist id="zone-product-options">
+                {% for product in productOptions %}
+                    <option value="{{ product.code }}"{% if product.name %} label="{{ product.name }}"{% endif %}></option>
+                {% endfor %}
+            </datalist>
+        {% endif %}
+    </div>
+    {{ listing.pager(zones) }}
+    </div>
+    </turbo-frame>
+{% endblock %}

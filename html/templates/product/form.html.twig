@@ -1,0 +1,28 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block content %}
+    {% set title = product ? 'Produkt bearbeiten' : 'Neues Produkt' %}
+    <div class="mb-4">
+        {% include 'layout/_breadcrumb.html.twig' with {items: [{label: 'Produkte', url: path('app_product_index', list_query())}, {label: title}]} only %}
+        <h1 class="h3 mt-2 mb-1">{{ title }}</h1>
+        {% if product %}
+            <p class="text-body-secondary mb-0">{{ product.label }}</p>
+        {% endif %}
+    </div>
+
+    <div class="card shadow-sm" style="max-width: 36rem;">
+        <div class="card-body p-4">
+            {{ form_start(form) }}
+                {{ form_row(form.code) }}
+                {{ form_row(form.name) }}
+                {{ form_row(form.sortOrder) }}
+                {{ form_row(form.active) }}
+
+                <div class="d-flex gap-2 mt-4">
+                    <button class="btn btn-danger" type="submit">Speichern</button>
+                    <a class="btn btn-outline-secondary" href="{{ path('app_product_index', list_query()) }}">Abbrechen</a>
+                </div>
+            {{ form_end(form) }}
+        </div>
+    </div>
+{% endblock %}

@@ -1,0 +1,66 @@
+{#
+    Bausteine für sortierbare, geblätterte Listen (siehe App\Module\Listing).
+
+    {% import 'macros/listing.html.twig' as listing %}
+    <th>…</th> ersetzen durch:   {{ listing.th(list, 'name', 'Name') }}
+    unter der Tabelle:           {{ listing.pager(list) }}
+#}
+
+{% macro th(list, key, label, class = '') %}
+    {% set active = list.sort == key %}
+    {% set nextDir = active and list.dir == 'asc' ? 'desc' : 'asc' %}
+    <th scope="col" class="{{ class }}" aria-sort="{{ active ? (list.dir == 'asc' ? 'ascending' : 'descending') : 'none' }}">
+        <a class="app-sort-link{{ active ? ' active' }}" href="{{ path(list.route, list.params({sort: key, dir: nextDir, page: null})) }}" data-turbo-action="advance"
+           title="Nach {{ label }} {{ nextDir == 'asc' ? 'aufsteigend' : 'absteigend' }} sortieren">
+            {{- label -}}
+            <span class="app-sort-icon" aria-hidden="true">{{ active ? (list.dir == 'asc' ? '▲' : '▼') : '↕' }}</span>
+        </a>
+    </th>
+{% endmacro %}
+
+{% macro pager(list) %}
+    <nav class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2" aria-label="Seitennavigation">
+        <div class="small text-body-secondary">
+            {% if list.total > 0 %}
+                {{ list.firstIndex }}–{{ list.lastIndex }} von {{ list.total }} {{ list.total == 1 ? 'Eintrag' : 'Einträgen' }}
+            {% else %}
+                Keine Einträge
+            {% endif %}
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <form class="d-flex align-items-center gap-2" method="get" action="{{ path(list.route) }}" data-turbo-action="advance">
+                {% for name, value in list.params({limit: null, page: null}) %}
+                    <input type="hidden" name="{{ name }}" value="{{ value }}">
+                {% endfor %}
+                <label class="small text-body-secondary text-nowrap" for="list-limit">Pro Seite</label>
+                <select class="form-select form-select-sm w-auto" id="list-limit" name="limit" onchange="this.form.requestSubmit()">
+                    {% for option in list.perPageOptions %}
+                        <option value="{{ option }}"{{ option == list.perPage ? ' selected' }}>{{ option }}</option>
+                    {% endfor %}
+                </select>
+                <noscript><button class="btn btn-outline-secondary btn-sm" type="submit">OK</button></noscript>
+            </form>
+
+            {% if list.pageCount > 1 %}
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item{{ list.page <= 1 ? ' disabled' }}">
+                        <a class="page-link" href="{{ path(list.route, list.params({page: list.page - 1})) }}" data-turbo-action="advance" aria-label="Vorherige Seite">‹</a>
+                    </li>
+                    {% for page in list.pageRange %}
+                        {% if page is null %}
+                            <li class="page-item disabled"><span class="page-link">…</span></li>
+                        {% elseif page == list.page %}
+                            <li class="page-item active" aria-current="page"><span class="page-link">{{ page }}</span></li>
+                        {% else %}
+                            <li class="page-item"><a class="page-link" href="{{ path(list.route, list.params({page: page})) }}" data-turbo-action="advance">{{ page }}</a></li>
+                        {% endif %}
+                    {% endfor %}
+                    <li class="page-item{{ list.page >= list.pageCount ? ' disabled' }}">
+                        <a class="page-link" href="{{ path(list.route, list.params({page: list.page + 1})) }}" data-turbo-action="advance" aria-label="Nächste Seite">›</a>
+                    </li>
+                </ul>
+            {% endif %}
+        </div>
+    </nav>
+{% endmacro %}

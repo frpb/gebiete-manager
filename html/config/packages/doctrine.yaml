@@ -1,0 +1,129 @@
+doctrine:
+    dbal:
+        url: '%env(resolve:DATABASE_URL)%'
+        # Versionskopien der Partner-/Produkt-Stammdaten (ZoneVersionService) haben keine Entity: aus dem
+        # Schema-Abgleich (schema:update/validate, migrations:diff) heraushalten, sonst würden sie gelöscht.
+        schema_filter: ~^(?!(srel_partner_version|sprd_product_version)$)~
+
+        # IMPORTANT: You MUST configure your server version,
+        # either here or in the DATABASE_URL env var (see .env file)
+        #server_version: '16'
+
+        profiling_collect_backtrace: '%kernel.debug%'
+        use_savepoints: true
+    orm:
+        auto_generate_proxy_classes: true
+        enable_lazy_ghost_objects: true
+        report_fields_where_declared: true
+        validate_xml_mapping: true
+        naming_strategy: doctrine.orm.naming_strategy.underscore_number_aware
+        identity_generation_preferences:
+            Doctrine\DBAL\Platforms\PostgreSQLPlatform: identity
+        auto_mapping: true
+        mappings:
+            App:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Entity'
+                prefix: 'App\Entity'
+                alias: App
+            Authentication:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/Authentication/Entity'
+                prefix: 'App\Module\Authentication\Entity'
+                alias: Authentication
+            Zone:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/Zone/Entity'
+                prefix: 'App\Module\Zone\Entity'
+                alias: Zone
+            Country:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/Country/Entity'
+                prefix: 'App\Module\Country\Entity'
+                alias: Country
+            Partner:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/Partner/Entity'
+                prefix: 'App\Module\Partner\Entity'
+                alias: Partner
+            Address:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/Address/Entity'
+                prefix: 'App\Module\Address\Entity'
+                alias: Address
+            Hub:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/Hub/Entity'
+                prefix: 'App\Module\Hub\Entity'
+                alias: Hub
+            Product:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/Product/Entity'
+                prefix: 'App\Module\Product\Entity'
+                alias: Product
+            PostalCode:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/PostalCode/Entity'
+                prefix: 'App\Module\PostalCode\Entity'
+                alias: PostalCode
+            PostalZone:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/PostalZone/Entity'
+                prefix: 'App\Module\PostalZone\Entity'
+                alias: PostalZone
+            InternationalZone:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/InternationalZone/Entity'
+                prefix: 'App\Module\InternationalZone\Entity'
+                alias: InternationalZone
+            Surcharge:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/Surcharge/Entity'
+                prefix: 'App\Module\Surcharge\Entity'
+                alias: Surcharge
+            PostalArea:
+                type: attribute
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Module/PostalArea/Entity'
+                prefix: 'App\Module\PostalArea\Entity'
+                alias: PostalArea
+        controller_resolver:
+            auto_mapping: false
+
+when@test:
+    doctrine:
+        dbal:
+            url: 'sqlite:///:memory:'
+            dbname_suffix: ''
+
+when@prod:
+    doctrine:
+        orm:
+            auto_generate_proxy_classes: false
+            proxy_dir: '%kernel.build_dir%/doctrine/orm/Proxies'
+            query_cache_driver:
+                type: pool
+                pool: doctrine.system_cache_pool
+            result_cache_driver:
+                type: pool
+                pool: doctrine.result_cache_pool
+
+    framework:
+        cache:
+            pools:
+                doctrine.result_cache_pool:
+                    adapter: cache.app
+                doctrine.system_cache_pool:
+                    adapter: cache.system

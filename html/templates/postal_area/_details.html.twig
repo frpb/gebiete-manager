@@ -1,0 +1,129 @@
+{# Detailansicht einer PLZ in der Seitenleiste der Karte (PostalAreaMapController::details, Daten aus PostalCodeInfo). #}
+{% set row = info.oslGebiete %}
+{% set yesNo = {'1': '✓', '0': '–'} %}
+<div class="app-map-details small">
+    <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+        <div>
+            <div class="h5 mb-0">{{ info.postalCode }} {{ info.places|first.name ?? '' }}</div>
+            {% if info.common.state is defined %}
+                <div class="text-body-secondary">{{ info.common.county ?? '' }}{{ info.common.county is defined ? ', ' }}{{ info.common.state }}</div>
+            {% endif %}
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-action="postal-area-map#closeDetails">Zurück</button>
+    </div>
+
+    {# osl_gebiete: wie der Export, Gebiet in dem die PLZ liegt #}
+    <h3 class="app-map-details-title">Gebiet (osl_gebiete)</h3>
+    {% if row %}
+        <dl class="app-map-dl">
+            <dt>PLZ-Bereich</dt><dd>{{ row.PLZVON }}–{{ row.PLZBIS }}</dd>
+            <dt>Zustellung</dt><dd>{{ row.ZURELBEZ }} <span class="text-body-secondary">({{ row.ZUREL }})</span></dd>
+            <dt>Abholung</dt><dd>{{ row.ABRELBEZ }} <span class="text-body-secondary">({{ row.ABREL }})</span></dd>
+            <dt>Laufzeit Zust.</dt>
+            <dd>
+                {% for column, hub in {LFZZUB: 'ZUB', LFZZUB2: 'MUB', LFZNUB: 'NUB', LFZSUB: 'SUB', LFZWUB: 'WUB'} %}
+                    <span class="text-nowrap">{{ hub }}: {{ row[column] is not same as('') ? row[column] ~ ' h' : '–' }}</span>{{ not loop.last ? ' · ' }}
+                {% endfor %}
+            </dd>
+            <dt>Laufzeit Abh.</dt><dd>{{ row.LFZAB is not same as('') ? row.LFZAB ~ ' h' : '–' }}</dd>
+            <dt>Produkte</dt>
+            <dd>
+                {% for column in ['OEC08', 'OEC10', 'OEC12', 'OECSA'] %}
+                    <span class="text-nowrap {{ row[column] == '1' ? 'text-success' : 'text-danger' }}">{{ column }} {{ yesNo[row[column]] ?? row[column] }}</span>{{ not loop.last ? ' · ' }}
+                {% endfor %}
+            </dd>
+            <dt>Zone</dt><dd>{{ row.ZONE is not same as('') ? row.ZONE : '–' }}</dd>
+            <dt>Zuschlag</dt>
+            <dd>
+                <strong>{{ row.ZUSCHLAG }}</strong>
+                {% for column in ['BALLUNGSRAUM', 'DIENSTLEISTER', 'FAEHRKOSTEN', 'GEBIETSZUSCHLAG', 'MAUT'] %}
+                    {% if row[column] != '0' %}<span class="text-body-secondary text-nowrap"> · {{ column|lower|capitalize }} {{ row[column] }}</span>{% endif %}
+                {% endfor %}
+            </dd>
+        </dl>
+    {% else %}
+        <p class="text-body-secondary">Kein Verteilergebiet für diese PLZ.</p>
+    {% endif %}
+
+    {# Partner-Stammdaten #}
+    {% for partner in info.partners %}
+        <h3 class="app-map-details-title">Partner {{ partner.code }}{% if not partner.active %} <span class="badge text-bg-secondary">inaktiv</span>{% endif %}</h3>
+        <dl class="app-map-dl">
+            <dt>Name</dt><dd>{{ partner.name }} <span class="text-body-secondary">(Relid {{ partner.rel_id }})</span></dd>
+            {% if partner.phone %}<dt>Telefon</dt><dd>{{ partner.phone }}</dd>{% endif %}
+            {% if partner.billing %}<dt>Rechnung</dt><dd>{{ partner.billing }}</dd>{% endif %}
+            {% if partner.delivery %}<dt>Lieferung</dt><dd>{{ partner.delivery }}</dd>{% endif %}
+            <dt>Hubs</dt><dd>{{ partner.hubs ?: '–' }}</dd>
+            <dt>Ausschlüsse</dt><dd>{{ partner.excluded_products ?: '–' }}</dd>
+        </dl>
+    {% endfor %}
+
+    {# PLZ-Bereiche je Zonentyp #}
+    <h3 class="app-map-details-title">PLZ-Bereiche</h3>
+    {% for type in info.zones %}
+        <div class="mb-1"><strong>{{ type.code|lower|capitalize }}</strong> <span class="text-body-secondary">({{ type.type }})</span></div>
+        <ul class="list-unstyled ms-2 mb-2">
+            {% for range in type.ranges %}
+                <li class="{{ range.effective ? '' : 'text-body-secondary' }}" title="{{ range.effective ? 'gilt (engster Bereich)' : 'überdeckt von einem engeren Bereich' }}">
+                    {{ range.from }}–{{ range.to }}:
+                    {% if range.partner %}{{ range.partner }}{% endif %}
+                    {% if range.value is not null and range.value != '' %}{{ range.partner ? ' · ' }}{{ range.value }}{% endif %}
+                    {% if range.products %} · Produkte {{ range.products }}{% endif %}
+                    {% if not range.effective %}<span class="fst-italic"> (überdeckt)</span>{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="text-body-secondary">Kein PLZ-Bereich enthält diese PLZ.</p>
+    {% endfor %}
+
+    {# Aufschläge #}
+    <h3 class="app-map-details-title">Aufschläge</h3>
+    {% for surcharge in info.surcharges %}
+        <div>
+            {{ surcharge.label }}: {{ surcharge.value|number_format(2, ',', '.') }}{{ surcharge.type == 'Prozent' ? ' %' : ' €' }}
+            <span class="text-body-secondary">{{ surcharge.zip_from ? '(PLZ ' ~ surcharge.zip_from ~ (surcharge.zip_to and surcharge.zip_to != surcharge.zip_from ? '–' ~ surcharge.zip_to) ~ ')' : '(ganzes Land)' }}</span>
+        </div>
+    {% else %}
+        <p class="text-body-secondary mb-0">Keine.</p>
+    {% endfor %}
+
+    {# PLZ-Zuordnung #}
+    <h3 class="app-map-details-title">PLZ-Zuordnung</h3>
+    {% for assignment in info.assignments %}
+        <dl class="app-map-dl">
+            <dt>Ort</dt><dd>{{ assignment.place }}</dd>
+            <dt>Zustellung</dt><dd>{{ assignment.deliveryPartner ?? '–' }}{{ assignment.deliveryHours is not null ? ' · ' ~ assignment.deliveryHours ~ ' h' }}</dd>
+            <dt>Abholung</dt><dd>{{ assignment.pickupPartner ?? '–' }}{{ assignment.pickupHours is not null ? ' · ' ~ assignment.pickupHours ~ ' h' }}</dd>
+            {% if assignment.products %}<dt>Produkte</dt><dd>{{ assignment.products }}</dd>{% endif %}
+            <dt>Stand</dt><dd>{{ assignment.editedAt ? 'bearbeitet ' ~ assignment.editedAt|date('d.m.Y') : (assignment.takenAt ? 'übernommen ' ~ assignment.takenAt|date('d.m.Y') : '–') }}</dd>
+        </dl>
+    {% else %}
+        <p class="text-body-secondary">Keine Einträge.</p>
+    {% endfor %}
+
+    {# Deutsche Post #}
+    <h3 class="app-map-details-title">Deutsche Post{% if info.places is not empty %} <span class="fw-normal text-body-secondary">({{ info.places|first.source }})</span>{% endif %}</h3>
+    {% if info.places is not empty %}
+        <ul class="list-unstyled mb-2">
+            {% for place in info.places %}
+                <li>
+                    {{ place.name }}{{ place.addition ? ' ' ~ place.addition }}{{ place.district ? ' – ' ~ place.district }}
+                    <span class="text-body-secondary">· {{ place.type }}{{ info.common.municipality is not defined and place.municipality ? ' · ' ~ place.municipality }}</span>
+                </li>
+            {% endfor %}
+        </ul>
+        <dl class="app-map-dl">
+            {% if info.common.municipality is defined %}<dt>Gemeinde</dt><dd>{{ info.common.municipality }}</dd>{% endif %}
+            {% if info.common.county is defined %}<dt>Kreis</dt><dd>{{ info.common.county }}</dd>{% endif %}
+            {% if info.common.region is defined %}<dt>Reg.-Bezirk</dt><dd>{{ info.common.region }}</dd>{% endif %}
+            {% if info.common.state is defined %}<dt>Bundesland</dt><dd>{{ info.common.state }}</dd>{% endif %}
+        </dl>
+    {% else %}
+        <p class="text-body-secondary">Keine Daten der Deutschen Post.</p>
+    {% endif %}
+
+    {% if info.area %}
+        <p class="text-body-secondary mb-0">Mittelpunkt {{ info.area.lat|number_format(5, ',', '') }} N, {{ info.area.lng|number_format(5, ',', '') }} O · Fläche: {{ info.area.source }}</p>
+    {% endif %}
+</div>

@@ -1,0 +1,91 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Karte-DE{% endblock %}
+
+{% block content %}
+    {% import 'macros/icon.html.twig' as icons %}
+    <div class="app-map-page"
+         data-controller="postal-area-map"
+         data-postal-area-map-areas-url-value="{{ path('app_postal_area_map_areas') }}"
+         data-postal-area-map-assignment-url-value="{{ path('app_postal_area_map_assignment') }}"
+         data-postal-area-map-details-url-value="{{ path('app_postal_area_map_details', {postalCode: '00000'}) }}">
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+            <div>
+                <h1 class="h3 mb-1">Karte-DE</h1>
+                <p class="small fst-italic text-body-secondary mb-0">
+                    PLZ-Gebiete Deutschland, eingefärbt nach Systempartner (aktueller Stand der PLZ-Bereiche).
+                    Klick auf eine Fläche zeigt alle Angaben zur PLZ. Partner (auch mehrere) und PLZ-Bereiche heben ihre Gebiete hervor.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <div class="btn-group" role="group" aria-label="Gebietsart">
+                    {% for key, label in types %}
+                        <input type="radio" class="btn-check" name="map-type" id="map-type-{{ key }}" value="{{ key }}" autocomplete="off"
+                               data-action="postal-area-map#switchType"{{ loop.first ? ' checked' }}>
+                        <label class="btn btn-outline-secondary btn-sm" for="map-type-{{ key }}">{{ label }}</label>
+                    {% endfor %}
+                </div>
+                {% if areaCount > 0 %}
+                    {# Druckt den aktuellen Ausschnitt mit Auswahl auf A4 (postal_area_map_controller.js#print). #}
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="postal-area-map#toggleFullscreen"
+                            data-postal-area-map-target="fullscreenButton" title="Karte im Vollbild anzeigen (Esc beendet)">{{ icons.icon('maximize') }} Vollbild</button>
+                    <div class="btn-group" role="group" aria-label="Karte drucken">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-action="postal-area-map#print" data-orientation="landscape"
+                                title="Aktuellen Kartenausschnitt auf A4 quer drucken">{{ icons.icon('printer') }} A4 quer</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-action="postal-area-map#print" data-orientation="portrait"
+                                title="Aktuellen Kartenausschnitt auf A4 hoch drucken">A4 hoch</button>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+        <div class="app-map-print-header" data-postal-area-map-target="printHeader"></div>
+
+        {% if areaCount == 0 %}
+            <div class="alert alert-warning">
+                Es sind noch keine PLZ-Flächen importiert. Bitte im Dashboard unter „PLZ-Flächen importieren“ eine GeoJSON-Datei hochladen.
+            </div>
+        {% else %}
+            <div class="app-map-layout" data-postal-area-map-target="layout">
+                <div class="app-map-wrapper">
+                    <div class="app-map" data-postal-area-map-target="map" aria-label="Deutschlandkarte mit PLZ-Gebieten"></div>
+                    <div class="app-map-status small" data-postal-area-map-target="status" role="status">Karte wird geladen …</div>
+                </div>
+                <aside class="app-map-sidebar card">
+                    <div class="card-body p-2 d-flex flex-column" data-postal-area-map-target="listView">
+                        <form class="mb-2" data-action="submit->postal-area-map#showRanges">
+                            <label class="form-label small mb-1" for="map-ranges">PLZ / PLZ-Bereiche anzeigen</label>
+                            <div class="input-group input-group-sm">
+                                <input class="form-control" type="text" id="map-ranges" data-postal-area-map-target="ranges" autocomplete="off"
+                                       placeholder="z. B. 80331, 01000-01999, 8" title="Einzelne PLZ, Bereiche von–bis oder Anfänge (8 = 80000–89999), mit Komma getrennt">
+                                <button class="btn btn-outline-secondary" type="submit">Anzeigen</button>
+                                <button class="btn btn-outline-secondary" type="button" data-action="postal-area-map#clearRanges" title="Bereiche zurücksetzen" aria-label="Bereiche zurücksetzen">×</button>
+                            </div>
+                        </form>
+                        <div class="small mb-2" data-postal-area-map-target="rangeSummary" hidden></div>
+
+                        <div class="form-check form-switch small mb-2">
+                            <input class="form-check-input" type="checkbox" id="map-locations" checked data-action="postal-area-map#toggleLocations">
+                            <label class="form-check-label" for="map-locations">Partner-Standorte anzeigen</label>
+                        </div>
+
+                        <label class="visually-hidden" for="map-partner-filter">Partner suchen</label>
+                        <input class="form-control form-control-sm mb-2" type="search" id="map-partner-filter" placeholder="Partner suchen …"
+                               data-postal-area-map-target="filter" data-action="input->postal-area-map#filterPartners">
+                        <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1">
+                            <div class="small text-body-secondary" data-postal-area-map-target="summary"></div>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-nowrap" data-postal-area-map-target="clearPartners"
+                                    data-action="postal-area-map#clearPartners" hidden>Auswahl aufheben</button>
+                        </div>
+                        <ul class="list-unstyled small mb-0 app-map-partners" data-postal-area-map-target="partners"></ul>
+                    </div>
+                    <div class="card-body p-2 app-map-details-view" data-postal-area-map-target="detailsView" hidden></div>
+                </aside>
+                <div class="app-map-print-legend" data-postal-area-map-target="printLegend"></div>
+            </div>
+            <p class="small text-body-secondary mt-2 mb-0">
+                PLZ-Flächen: {{ areaCount|number_format(0, ',', '.') }}{% if areaSource %}, Quelle {{ areaSource }}{% endif %}
+                (© OpenStreetMap-Mitwirkende, ODbL). Postfach- und Großempfänger-PLZ haben keine eigene Fläche.
+            </p>
+        {% endif %}
+    </div>
+{% endblock %}

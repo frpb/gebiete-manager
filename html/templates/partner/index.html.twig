@@ -1,0 +1,110 @@
+{% extends 'layout/app.html.twig' %}
+
+{# Adresse einzeilig (niedrige Zeilen in der Liste): [Name, ] Straße, PLZ Ort, Land – leere Teile entfallen #}
+{% macro address(address) %}
+    {%- set place = [address.postcode, address.location]|filter(v => v is not empty)|join(' ') -%}
+    {{- [address.name, address.street, place, address.country.code]|filter(v => v is not empty)|join(', ') -}}
+    {%- if not address.country.active %} <span class="badge text-bg-secondary">deaktiviert</span>{% endif %}
+{% endmacro %}
+
+{% block content %}
+    {% import _self as helpers %}
+    {% import 'macros/listing.html.twig' as listing %}
+    {% import 'macros/icon.html.twig' as icons %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Partner</h1>
+            <p class="text-body-secondary mb-0">Partner mit Rechnungs- und optional abweichender Lieferadresse. Hub-Teilnahme per Haken (wird sofort gespeichert), Produktausschluss beim Bearbeiten.</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            {% include 'partner/_version_select.html.twig' %}
+            <a class="btn btn-danger" href="{{ path('app_partner_new', partners.params) }}">Neuer Partner</a>
+        </div>
+    </div>
+
+    <div class="table-responsive position-relative">
+        {# app-table-compact: niedrige Zeilen (alles einzeilig, enge Zellen). #}
+        <table class="table table-sm table-hover align-middle app-table-compact">
+            <thead>
+                <tr>
+                    {{ listing.th(partners, 'active', 'Status') }}
+                    {{ listing.th(partners, 'relid', 'Relid') }}
+                    {{ listing.th(partners, 'short', 'Kürzel') }}
+                    {{ listing.th(partners, 'name', 'Name') }}
+                    {{ listing.th(partners, 'phone', 'Telefon / USt-ID') }}
+                    {{ listing.th(partners, 'billing', 'Rechnungsadresse') }}
+                    {{ listing.th(partners, 'delivery', 'Lieferadresse') }}
+                    {% for hub in hubs %}
+                        <th scope="col" class="text-center px-1" title="{{ hub.name }}">{{ hub.code }}</th>
+                    {% endfor %}
+                    <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for partner in partners %}
+                    {% set action = partner.active ? 'deaktivieren' : 'aktivieren' %}
+                    <tr class="app-row-editable{{ partner.active ? '' : ' text-body-secondary' }}" title="Doppelklick zum Bearbeiten">
+                        <td>
+                            <form method="post" action="{{ path('app_partner_toggle_active', {id: partner.id}|merge(partners.params)) }}"
+                                  data-turbo-confirm="Möchten Sie den Partner {{ partner.label }} {{ action }}?"
+                                  data-confirm-title="Partner {{ action }}"
+                                  data-confirm-button="{{ action|capitalize }}"
+                                  data-confirm-variant="{{ partner.active ? 'danger' : 'success' }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                                <div class="form-check form-switch mb-0" title="{{ partner.active ? 'Aktiv – zum Deaktivieren klicken' : 'Deaktiviert – zum Aktivieren klicken' }}">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="partner-active-{{ partner.id }}"
+                                           {{ partner.active ? 'checked' }}
+                                           onclick="event.preventDefault(); this.form.requestSubmit();"
+                                           aria-label="Partner {{ partner.label }} {{ action }}">
+                                    <label class="form-check-label visually-hidden" for="partner-active-{{ partner.id }}">{{ partner.active ? 'aktiv' : 'deaktiviert' }}</label>
+                                </div>
+                            </form>
+                        </td>
+                        <td>{{ partner.relId }}</td>
+                        <td>{% if partner.shortName %}<span class="badge text-bg-dark">{{ partner.shortName }}</span>{% else %}–{% endif %}</td>
+                        <td class="text-nowrap">
+                            {{ partner.name }}
+                            {% set excluded = partnerExcludedProducts[partner.id] ?? [] %}
+                            {% if excluded %}
+                                {# Produktausschluss kompakt hinter dem Namen (eigene Spalte wäre zu breit). #}
+                                <span class="small text-nowrap" title="Produktausschluss: diese Produkte führt der Partner nicht">
+                                    <span class="text-body-secondary ms-1">ohne</span>
+                                    {%- for code in excluded %} <span class="badge text-bg-danger-subtle text-danger-emphasis">{{ code }}</span>{% endfor %}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-nowrap">
+                            {{ partner.phone ?? '–' }} <span class="text-body-secondary">· {{ partner.vatId ?? '–' }}</span>
+                        </td>
+                        <td class="small text-nowrap">{{ helpers.address(partner.billingAddress) }}</td>
+                        <td class="small text-nowrap">
+                            {% if partner.deliveryAddress %}
+                                {{ helpers.address(partner.deliveryAddress) }}
+                            {% else %}
+                                <span class="text-body-secondary">wie Rechnungsadresse</span>
+                            {% endif %}
+                        </td>
+                        {% for hub in hubs %}
+                            <td class="text-center px-1">
+                                {% include 'partner/_hub_cell.html.twig' with {partner: partner, hub: hub, member: hub.code in (partnerHubs[partner.id] ?? [])} only %}
+                            </td>
+                        {% endfor %}
+
+                        <td class="text-end text-nowrap">
+                            <a class="btn btn-outline-secondary btn-sm visually-hidden-focusable" data-row-edit href="{{ path('app_partner_edit', {id: partner.id}|merge(partners.params)) }}">Bearbeiten</a>
+                            <form class="d-inline" method="post" action="{{ path('app_partner_delete', {id: partner.id}|merge(partners.params)) }}" data-turbo-confirm="Den Partner {{ partner.label }} wirklich löschen?">
+                                <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                                <button class="btn btn-outline-danger btn-sm app-btn-icon" type="submit" title="Partner löschen" aria-label="Partner {{ partner.label }} löschen">{{ icons.icon('trash') }}</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="{{ 8 + hubs|length }}" class="text-center text-body-secondary py-4">Noch keine Partner vorhanden.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {{ listing.pager(partners) }}
+{% endblock %}

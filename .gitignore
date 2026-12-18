@@ -1,0 +1,21 @@
+# Repo-weite Regeln. Symfony-spezifische Regeln stehen in html/.gitignore.
+
+# Zugangsdaten
+.env.local
+.env.*.local
+.env.local.php
+
+# Echtdaten, Uploads, Sicherungen
+html/var/
+*.sql
+*.sql.gz
+
+# Abhängigkeiten / Build
+html/vendor/
+html/composer.phar
+
+# IDE / Betriebssystem
+.idea/
+.vscode/
+Thumbs.db
+.DS_Store

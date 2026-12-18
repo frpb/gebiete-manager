@@ -1,0 +1,126 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Internationale Zonen{% endblock %}
+
+{% block flashes %}{% endblock %}
+
+{% block content %}
+    {% import 'macros/listing.html.twig' as listing %}
+    {% import 'macros/icon.html.twig' as icons %}
+
+    <turbo-frame id="international-zone-list">
+    <div class="app-izone-list">
+    <div class="mb-4">
+        <h1 class="h3 mb-1">Internationale Zonen</h1>
+        <p class="small fst-italic text-body-secondary mb-0">PLZ-Bereiche je Land mit Zone (aktueller Stand). Beim Anlegen einer Zonen-Version wird der Stand mitgesichert.</p>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            <form class="d-flex flex-wrap align-items-end gap-2" method="get" action="{{ path('app_international_zone_index') }}" data-turbo-action="advance" aria-label="Internationale Zonen filtern">
+                <div>
+                    <label class="form-label small mb-1" for="izone-filter-country">Land</label>
+                    <select class="form-select form-select-sm" id="izone-filter-country" name="country" onchange="this.form.requestSubmit()">
+                        <option value="">Alle Länder</option>
+                        {% for code in countries %}
+                            <option value="{{ code }}"{{ code == currentCountry ? ' selected' }}>{{ code }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% if versions is not empty %}
+                    <div>
+                        <label class="form-label small mb-1" for="izone-filter-version">Version</label>
+                        <select class="form-select form-select-sm" id="izone-filter-version" name="version" onchange="this.form.requestSubmit()">
+                            <option value="">Aktuell</option>
+                            {% for version in versions %}
+                                {% set versionValue = version.validTo|date('Y-m-d') %}
+                                <option value="{{ versionValue }}"{{ currentVersion and currentVersion|date('Y-m-d') == versionValue ? ' selected' }}>gültig bis {{ version.validTo|date('d.m.Y') }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+                {% if editMode %}<input type="hidden" name="mode" value="edit">{% endif %}
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Filtern</button>
+            </form>
+            {% if currentVersion %}
+                <span class="badge text-bg-secondary align-self-center" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig bis {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
+            {% elseif canEdit %}
+                {% set lockTitle = editMode ? 'Bearbeiten freigeschaltet – Doppelklick zum Sperren' : 'Nur Lesen – Doppelklick zum Bearbeiten' %}
+                <a class="app-lock{{ editMode ? ' app-lock-open' }}" href="{{ path('app_international_zone_index', lockToggleParams) }}" data-lock-toggle data-turbo-action="advance"
+                   role="button" title="{{ lockTitle }}" aria-label="{{ lockTitle }}" aria-pressed="{{ editMode ? 'true' : 'false' }}">
+                    {{ icons.icon(editMode ? 'lock-open' : 'lock') }}
+                </a>
+            {% else %}
+                <span class="app-lock app-lock-disabled" title="Nur Lesen – keine Berechtigung zum Bearbeiten">
+                    {{ icons.icon('lock') }}<span class="visually-hidden">Nur Lesen – keine Berechtigung zum Bearbeiten</span>
+                </span>
+            {% endif %}
+        </div>
+        {% if editMode %}<a class="btn btn-danger" href="{{ path('app_international_zone_new', listParams) }}">Neue Zeile</a>{% endif %}
+    </div>
+
+    {% include 'layout/_flashes.html.twig' %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle app-zone-table app-izone-table">
+            <colgroup>
+                <col class="app-izone-col-country">
+                <col class="app-izone-col-zip">
+                <col class="app-izone-col-zip">
+                <col class="app-izone-col-zone">
+                {% if editMode %}<col class="app-zone-col-actions">{% endif %}
+            </colgroup>
+            <thead>
+                <tr>
+                    {{ listing.th(zones, 'country', 'Land') }}
+                    {{ listing.th(zones, 'zipFrom', 'PLZ von') }}
+                    {{ listing.th(zones, 'zipTo', 'PLZ bis') }}
+                    {{ listing.th(zones, 'zone', 'Zone') }}
+                    {% if editMode %}<th scope="col" class="text-end">Aktionen</th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% if form and formPosition == 'top' %}
+                    {% include 'international_zone/_form_row.html.twig' with {form: form, listParams: listParams} only %}
+                {% endif %}
+                {% for zone in zones %}
+                    {% if form and formPosition == 'edit' and formAnchorId == zone.id %}
+                        {% include 'international_zone/_form_row.html.twig' with {form: form, listParams: listParams} only %}
+                    {% else %}
+                        <tr{% if editMode %} class="app-row-editable" title="Doppelklick zum Bearbeiten"{% endif %}>
+                            <td>{{ zone.countryCode }}</td>
+                            <td>{{ zone.zipFrom }}</td>
+                            <td>{{ zone.zipTo }}</td>
+                            <td>{{ zone.zone }}</td>
+                            {% if editMode %}
+                                {% set zoneLabel = zone.label %}
+                                <td class="text-end text-nowrap app-row-actions">
+                                    <a class="btn btn-outline-secondary btn-sm app-btn-icon visually-hidden-focusable" data-row-edit href="{{ path('app_international_zone_edit', {id: zone.id}|merge(listParams)) }}"
+                                       title="Bearbeiten" aria-label="Eintrag {{ zoneLabel }} bearbeiten">{{ icons.icon('pencil') }}</a>
+                                    <a class="btn btn-outline-secondary btn-sm app-btn-icon" href="{{ path('app_international_zone_new', {copy: zone.id}|merge(listParams)) }}"
+                                       title="Kopieren" aria-label="Eintrag {{ zoneLabel }} kopieren">{{ icons.icon('copy') }}</a>
+                                    <form class="d-inline" method="post" action="{{ path('app_international_zone_delete', {id: zone.id}|merge(listParams)) }}" data-turbo-action="advance"
+                                          data-turbo-confirm="Möchten Sie den Eintrag {{ zoneLabel }} löschen?"
+                                          data-confirm-title="Eintrag löschen" data-confirm-button="Löschen" data-confirm-variant="danger">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                                        <button class="btn btn-outline-danger btn-sm app-btn-icon" type="submit" title="Löschen" aria-label="Eintrag {{ zoneLabel }} löschen">{{ icons.icon('trash') }}</button>
+                                    </form>
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% endif %}
+                    {% if form and formPosition == 'copy' and formAnchorId == zone.id %}
+                        {% include 'international_zone/_form_row.html.twig' with {form: form, listParams: listParams} only %}
+                    {% endif %}
+                {% endfor %}
+                {% if zones is empty and not form %}
+                    <tr>
+                        <td colspan="{{ editMode ? 5 : 4 }}" class="text-center text-body-secondary py-4">Keine Einträge gefunden.</td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+    {{ listing.pager(zones) }}
+    </div>
+    </turbo-frame>
+{% endblock %}

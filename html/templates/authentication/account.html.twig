@@ -1,0 +1,8 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Mein Konto{% endblock %}
+
+{% block content %}
+    <h1 class="h3 mb-3">Mein Konto</h1>
+    <p>Angemeldet als {{ app.user.userIdentifier }}</p>
+{% endblock %}

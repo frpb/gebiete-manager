@@ -1,0 +1,22 @@
+{% import 'macros/icon.html.twig' as icons %}
+
+<nav aria-label="Breadcrumb">
+    <ol class="breadcrumb app-breadcrumb">
+        <li class="breadcrumb-item">
+            <a href="{{ path('app_dashboard') }}" title="Dashboard">{{ icons.icon('home') }}<span class="visually-hidden">Dashboard</span></a>
+        </li>
+        {% for item in items %}
+            {% if loop.last %}
+                <li class="breadcrumb-item active" aria-current="page">{{ item.label }}</li>
+            {% else %}
+                <li class="breadcrumb-item">
+                    {% if item.url|default(null) %}
+                        <a href="{{ item.url }}">{{ item.label }}</a>
+                    {% else %}
+                        {{ item.label }}
+                    {% endif %}
+                </li>
+            {% endif %}
+        {% endfor %}
+    </ol>
+</nav>

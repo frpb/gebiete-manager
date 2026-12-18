@@ -1,0 +1,58 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block content %}
+    {% import 'macros/listing.html.twig' as listing %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Benutzer</h1>
+            <p class="text-body-secondary mb-0">Konten anlegen, bearbeiten und Rollen vergeben.</p>
+        </div>
+        <a class="btn btn-danger" href="{{ path('app_authentication_user_new', users.params) }}">Neuer Benutzer</a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    {{ listing.th(users, 'email', 'E-Mail-Adresse') }}
+                    <th scope="col">Rollen</th>
+                    <th scope="col" class="text-end">Aktionen</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                    <tr>
+                        <td>
+                            {{ user.email }}
+                            {% if user.email == app.user.userIdentifier %}
+                                <span class="badge text-bg-secondary ms-1">Sie</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% for role in user.assignedRoles %}
+                                <span class="badge text-bg-dark">{{ role.name }}</span>
+                            {% else %}
+                                <span class="text-body-secondary small">keine zusätzlichen Rollen</span>
+                            {% endfor %}
+                        </td>
+                        <td class="text-end">
+                            <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_authentication_user_edit', {id: user.id}|merge(users.params)) }}">Bearbeiten</a>
+                            {% if user.email != app.user.userIdentifier %}
+                                <a class="btn btn-outline-primary btn-sm" href="{{ path('app_dashboard', {_switch_user: user.email}) }}" data-turbo="false" data-turbo-prefetch="false">Reinschalten</a>
+                                <form class="d-inline" method="post" action="{{ path('app_authentication_user_delete', {id: user.id}|merge(users.params)) }}" data-turbo-confirm="Den Benutzer {{ user.email }} wirklich löschen?">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                                    <button class="btn btn-outline-danger btn-sm" type="submit">Löschen</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="3" class="text-center text-body-secondary py-4">Noch keine Benutzer vorhanden.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {{ listing.pager(users) }}
+{% endblock %}

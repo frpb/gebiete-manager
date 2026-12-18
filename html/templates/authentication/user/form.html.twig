@@ -1,0 +1,49 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block content %}
+    <div class="mb-4">
+        {% include 'layout/_breadcrumb.html.twig' with {items: [{label: 'Benutzer', url: path('app_authentication_user_index', list_query())}, {label: user ? 'Benutzer bearbeiten' : 'Neuer Benutzer'}]} only %}
+        <h1 class="h3 mt-2 mb-1">{{ user ? 'Benutzer bearbeiten' : 'Neuer Benutzer' }}</h1>
+        {% if user %}
+            <p class="text-body-secondary mb-0">{{ user.email }}</p>
+        {% endif %}
+    </div>
+
+    <div class="card shadow-sm" style="max-width: 36rem;">
+        <div class="card-body p-4">
+            {{ form_start(form) }}
+                {{ form_row(form.email) }}
+                {% if user %}
+                    {% import 'macros/icon.html.twig' as icons %}
+                    {% set passwordErrors = form.plainPassword.vars.errors|length %}
+                    <div class="mb-3">
+                        {{ form_label(form.plainPassword) }}
+                        <div class="input-group" data-controller="password-lock" data-password-lock-locked-value="{{ passwordErrors ? 'false' : 'true' }}">
+                            <button class="btn btn-outline-secondary" type="button" data-password-lock-target="button" data-action="password-lock#toggle" aria-pressed="false" aria-label="Passwort ändern" title="Passwort ändern">
+                                <span data-password-lock-target="lockIcon" class="{{ passwordErrors ? 'd-none' : '' }}">{{ icons.icon('lock') }}</span>
+                                <span data-password-lock-target="openIcon" class="{{ passwordErrors ? '' : 'd-none' }}">{{ icons.icon('lock-open') }}</span>
+                            </button>
+                            {{ form_widget(form.plainPassword, {attr: {readonly: passwordErrors == 0, 'data-password-lock-target': 'input'}}) }}
+                        </div>
+                        {% if passwordErrors %}
+                            <div class="invalid-feedback d-block">{{ form_errors(form.plainPassword) }}</div>
+                        {% endif %}
+                        <div class="form-text">Schloss anklicken, um ein neues Passwort zu vergeben. Mindestens 12 Zeichen.</div>
+                    </div>
+                {% else %}
+                    {{ form_row(form.plainPassword) }}
+                {% endif %}
+                {% if form.roles is defined %}
+                    {{ form_row(form.roles) }}
+                {% else %}
+                    <p class="small text-body-secondary">Die eigenen Rollen können nicht selbst geändert werden.</p>
+                {% endif %}
+
+                <div class="d-flex gap-2 mt-4">
+                    <button class="btn btn-danger" type="submit">Speichern</button>
+                    <a class="btn btn-outline-secondary" href="{{ path('app_authentication_user_index', list_query()) }}">Abbrechen</a>
+                </div>
+            {{ form_end(form) }}
+        </div>
+    </div>
+{% endblock %}

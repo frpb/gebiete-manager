@@ -1,0 +1,243 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block flashes %}{% endblock %}
+
+{% block content %}
+    {% import 'macros/listing.html.twig' as listing %}
+    {% import 'macros/icon.html.twig' as icons %}
+
+    <div class="mb-3">
+        <h1 class="h3 mb-1">PLZ-Zuordnung</h1>
+        <p class="text-body-secondary mb-0">
+            Werte der Zonen je Land, PLZ und Ort: Laufzeiten, Produktausschluss und Verteilergebiete.
+            Die Orte kommen aus den Postleitzahlen (nur Zustell-PLZ), die Werte per „Daten holen“ aus den aktuellen Zonen; „Daten schreiben“ schreibt sie dorthin zurück. Gesicherte Versionen werden weder gelesen noch geändert.
+            {% if canEdit %}Doppelklick auf eine Zeile zum Bearbeiten.{% endif %}
+        </p>
+    </div>
+
+    {% if status is not empty %}
+        <p class="small text-body-secondary mb-3">
+            {% for entry in status %}
+                <span class="me-3">
+                    <span class="badge text-bg-secondary">{{ entry.country }}</span>
+                    {{ entry.rows|number_format(0, ',', '.') }} Zeilen{% if entry.version %} aus Version gültig bis {{ entry.version }}{% endif %},
+                    übernommen {{ entry.takenAt ? entry.takenAt|date('d.m.Y H:i') : '–' }}{% if entry.edited %}, {{ entry.edited|number_format(0, ',', '.') }} von Hand geändert{% endif %}
+                </span>
+            {% endfor %}
+        </p>
+    {% endif %}
+
+    {% if canEdit %}
+        <form class="card card-body d-flex flex-row flex-wrap align-items-end gap-2 mb-4" method="post" action="{{ path('app_postal_zone_take_over') }}"
+              data-turbo-confirm="Die PLZ-Zuordnung des gewählten Landes wird komplett neu aus den Zonen aufgebaut. Von Hand geänderte Werte gehen dabei verloren. Fortfahren?"
+              data-confirm-title="Aus Zonen übernehmen" data-confirm-button="Daten holen" data-confirm-variant="danger" aria-label="Aus Zonen übernehmen">
+            <div class="me-2">
+                <div class="fw-semibold">Aus Zonen übernehmen</div>
+                <div class="small text-body-secondary">Land, PLZ und Ort der Zustell-PLZ aus den Postleitzahlen, Werte aus den aktuellen Zonen (gültig bis leer).</div>
+            </div>
+            <div>
+                <label class="form-label small mb-1" for="postal-zone-take-country">Land</label>
+                <select class="form-select form-select-sm" id="postal-zone-take-country" name="country">
+                    {% if takeoverCountries|length > 1 %}<option value="">Alle mit Postleitzahlen</option>{% endif %}
+                    {% for code in takeoverCountries %}
+                        <option value="{{ code }}">{{ code }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-take-over') }}">
+            <button class="btn btn-danger btn-sm" type="submit"{{ takeoverCountries is empty ? ' disabled title="Es sind noch keine Postleitzahlen importiert."' }}>Daten holen</button>
+        </form>
+
+        {# Rückweg: PLZ-Zuordnung → aktuelle Zonen (gültig bis leer), je Zonentyp ersetzt (PostalZoneWriter). #}
+        <form class="card card-body d-flex flex-row flex-wrap align-items-end gap-3 mb-4" method="post" action="{{ path('app_postal_zone_write') }}"
+              data-turbo-confirm="Die aktuellen Zonen der gewählten Typen werden für das Land komplett ersetzt (gesicherte Versionen bleiben unverändert). Tipp: vorher im Dashboard eine Version anlegen. Fortfahren?"
+              data-confirm-title="In Zonen schreiben" data-confirm-button="Daten schreiben" data-confirm-variant="danger" aria-label="In Zonen schreiben">
+            <div class="me-2">
+                <div class="fw-semibold">In Zonen schreiben</div>
+                <div class="small text-body-secondary">Ersetzt die aktuellen Zonen je Typ; gleiche Werte aufeinanderfolgender PLZ werden zu Bereichen.</div>
+            </div>
+            <div>
+                <label class="form-label small mb-1" for="postal-zone-write-country">Land</label>
+                <select class="form-select form-select-sm" id="postal-zone-write-country" name="country">
+                    {% for code in writeCountries %}
+                        <option value="{{ code }}"{{ code == currentCountry ? ' selected' }}>{{ code }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <fieldset>
+                <legend class="form-label small mb-1">Zonentypen</legend>
+                <div class="d-flex flex-wrap gap-3">
+                    {% for key, label in writeTypes %}
+                        <div class="form-check mb-0" title="{{ key }}">
+                            <input class="form-check-input" type="checkbox" name="types[]" value="{{ key }}" id="postal-zone-write-{{ loop.index }}" checked>
+                            <label class="form-check-label small" for="postal-zone-write-{{ loop.index }}">{{ label }}</label>
+                        </div>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-write') }}">
+            <button class="btn btn-danger btn-sm" type="submit"{{ writeCountries is empty ? ' disabled title="Die PLZ-Zuordnung ist noch leer."' }}>Daten schreiben</button>
+        </form>
+    {% endif %}
+
+    <turbo-frame id="postal-zone-list">
+    <form class="d-flex flex-wrap align-items-end gap-2 mb-3" method="get" action="{{ path('app_postal_zone_index') }}" data-turbo-action="advance" aria-label="PLZ-Zuordnung filtern">
+        <div>
+            <label class="form-label small mb-1" for="postal-zone-search">PLZ, PLZ-Bereich oder Ort</label>
+            <input class="form-control form-control-sm" type="search" id="postal-zone-search" name="q" value="{{ search }}" maxlength="60"
+                   placeholder="z. B. 970, 33100-61352 oder Würzburg" title="PLZ-Anfang (970), Bereich von-bis (33100-61352) oder Teil des Ortsnamens" autocomplete="off" style="min-width: 18rem;">
+        </div>
+        <div>
+            <label class="form-label small mb-1" for="postal-zone-country">Land</label>
+            <select class="form-select form-select-sm" id="postal-zone-country" name="country" onchange="this.form.requestSubmit()">
+                <option value="">Alle</option>
+                {% for country in countries %}
+                    <option value="{{ country.code }}"{{ country.code == currentCountry ? ' selected' }}>{{ country.name }} ({{ country.code }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="form-label small mb-1" for="postal-zone-show">Anzeigen</label>
+            <select class="form-select form-select-sm" id="postal-zone-show" name="show" onchange="this.form.requestSubmit()">
+                <option value="">Alle</option>
+                {% for key, label in showFilters %}
+                    <option value="{{ key }}"{{ key == currentShow ? ' selected' }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Suchen</button>
+        {% if search or currentCountry or currentShow %}
+            <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_postal_zone_index') }}">Zurücksetzen</a>
+        {% endif %}
+    </form>
+
+    {% include 'layout/_flashes.html.twig' %}
+
+    {% if status is empty %}
+        <div class="alert alert-secondary">Die PLZ-Zuordnung ist noch leer.{% if canEdit %} Bitte oben „Aus Zonen übernehmen“ ausführen.{% endif %}</div>
+    {% endif %}
+
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle">
+            <thead>
+                <tr>
+                    {{ listing.th(rows, 'plz', 'PLZ') }}
+                    {{ listing.th(rows, 'ort', 'Ort') }}
+                    {{ listing.th(rows, 'deliveryHours', 'Laufzeit Zustellung') }}
+                    {{ listing.th(rows, 'pickupHours', 'Laufzeit Abholung') }}
+                    {{ listing.th(rows, 'deliveryPartner', 'Verteilergebiet Zustellung') }}
+                    {{ listing.th(rows, 'pickupPartner', 'Verteilergebiet Abholung') }}
+                    {{ listing.th(rows, 'products', 'Produktausschluss') }}
+                    {% if canEdit %}<th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>{% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                    {% if form and editId == row.id %}
+                        {% set fieldAttr = {form: 'postal-zone-row-form', class: 'form-control-sm', autocomplete: 'off'} %}
+                        <tr class="table-warning app-row-form">
+                            <td class="text-nowrap"><span class="badge text-bg-secondary">{{ row.country.code }}</span> <span class="font-monospace">{{ row.plz }}</span></td>
+                            <td>{{ row.ort }}</td>
+                            <td>
+                                {{ form_widget(form.deliveryHours, {attr: fieldAttr|merge({'aria-label': 'Laufzeit Zustellung in Stunden', inputmode: 'numeric', placeholder: 'Std.', autofocus: true})}) }}
+                                {{ form_errors(form.deliveryHours) }}
+                            </td>
+                            <td>
+                                {{ form_widget(form.pickupHours, {attr: fieldAttr|merge({'aria-label': 'Laufzeit Abholung in Stunden (leer = wie Zustellung)', inputmode: 'numeric', placeholder: row.deliveryHours is not null ? row.deliveryHours ~ ' (Zustellung)' : 'Std.', title: 'Leer lassen = Laufzeit Zustellung gilt'})}) }}
+                                {{ form_errors(form.pickupHours) }}
+                            </td>
+                            <td>
+                                {{ form_widget(form.deliveryPartner, {attr: fieldAttr|merge({'aria-label': 'Verteilergebiet Zustellung (Partner-Kürzel)', placeholder: 'Kürzel', style: 'text-transform: uppercase', list: 'postal-zone-partner-options'})}) }}
+                                {{ form_errors(form.deliveryPartner) }}
+                            </td>
+                            <td>
+                                {{ form_widget(form.pickupPartner, {attr: fieldAttr|merge({'aria-label': 'Verteilergebiet Abholung (Partner-Kürzel, leer = wie Zustellung)', placeholder: row.deliveryPartner and row.deliveryPartner.shortName ? row.deliveryPartner.shortName ~ ' (Zustellung)' : 'Kürzel', title: 'Leer lassen = Verteilergebiet Zustellung gilt', style: 'text-transform: uppercase', list: 'postal-zone-partner-options'})}) }}
+                                {{ form_errors(form.pickupPartner) }}
+                            </td>
+                            <td>
+                                {{ form_widget(form.products, {attr: fieldAttr|merge({'aria-label': 'Produktausschluss', placeholder: 'OEC08|OEC12', style: 'text-transform: uppercase', list: 'postal-zone-product-options', 'data-controller': 'product-suggest', 'data-product-suggest-list-value': 'postal-zone-product-options'})}) }}
+                                {{ form_errors(form.products) }}
+                                {% if row.partnerExcludedCodes is not empty %}
+                                    {# Nur lesend: wird beim Partner gepflegt, nicht in der PLZ-Zuordnung. #}
+                                    <div class="small text-body-secondary mt-1" title="Nur lesend – Pflege unter Partner">
+                                        {{ icons.icon('lock') }} Partner {{ row.deliveryPartner.shortName ?? row.deliveryPartner.name }}: {{ row.partnerExcludedCodes|join('|') }}
+                                    </div>
+                                {% endif %}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                {{ form_start(form, {attr: {id: 'postal-zone-row-form', 'data-turbo-action': 'advance', 'data-row-form': ''}}) }}
+                                    {{ form_errors(form) }}
+                                    <button class="btn btn-danger btn-sm" type="submit">Speichern</button>
+                                    <a class="btn btn-outline-secondary btn-sm" data-row-cancel data-turbo-action="advance" href="{{ path('app_postal_zone_index', listParams) }}">Abbrechen</a>
+                                {{ form_end(form) }}
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr{% if canEdit %} class="app-row-editable" title="Doppelklick zum Bearbeiten"{% endif %}>
+                            <td class="text-nowrap"><span class="badge text-bg-secondary" title="{{ row.country.name }}">{{ row.country.code }}</span> <span class="font-monospace">{{ row.plz }}</span></td>
+                            <td>
+                                {{ row.ort }}
+                                {% if row.editedAt %}<span class="badge text-bg-warning ms-1" title="Von Hand geändert am {{ row.editedAt|date('d.m.Y H:i') }}">geändert</span>{% endif %}
+                            </td>
+                            <td>{{ row.deliveryHours is null ? '–' : row.deliveryHours ~ ' Std.' }}</td>
+                            <td>
+                                {% if row.pickupHours is not null %}
+                                    {{ row.pickupHours }} Std.
+                                {% elseif row.deliveryHours is not null %}
+                                    {# Keine eigene Laufzeit Abholung: Anzeige der Laufzeit Zustellung (nicht gespeichert). #}
+                                    <span class="text-body-secondary fst-italic app-pickup-fallback" title="Keine Laufzeit Abholung hinterlegt – angezeigt wird die Laufzeit Zustellung">{{ row.deliveryHours }} Std.</span>
+                                {% else %}
+                                    –
+                                {% endif %}
+                            </td>
+                            <td>{% if row.deliveryPartner %}<span title="{{ row.deliveryPartner.name }}">{{ row.deliveryPartner.shortName ?? row.deliveryPartner.name }}</span>{% else %}–{% endif %}</td>
+                            <td>
+                                {% if row.pickupPartner %}
+                                    <span title="{{ row.pickupPartner.name }}">{{ row.pickupPartner.shortName ?? row.pickupPartner.name }}</span>
+                                {% elseif row.deliveryPartner %}
+                                    {# Kein eigenes Verteilergebiet Abholung: Anzeige des Partners der Zustellung (nicht gespeichert). #}
+                                    <span class="text-body-secondary fst-italic app-pickup-fallback" title="Kein Verteilergebiet Abholung hinterlegt – angezeigt wird das Verteilergebiet Zustellung ({{ row.deliveryPartner.name }})">{{ row.deliveryPartner.shortName ?? row.deliveryPartner.name }}</span>
+                                {% else %}
+                                    –
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if row.productCodes is empty and row.partnerExcludedCodes is empty %}–{% endif %}
+                                {{ row.productCodes|join('|') }}
+                                {% if row.partnerExcludedCodes is not empty %}
+                                    <span class="badge text-bg-secondary fw-normal ms-1" title="Produktausschluss beim Partner {{ row.deliveryPartner.shortName ?? row.deliveryPartner.name }} – gilt für alle seine PLZ, Pflege unter Partner">{{ icons.icon('lock') }} {{ row.partnerExcludedCodes|join('|') }}</span>
+                                {% endif %}
+                            </td>
+                            {% if canEdit %}
+                                <td class="text-end">
+                                    <a class="btn btn-outline-secondary btn-sm app-btn-icon visually-hidden-focusable" data-row-edit href="{{ path('app_postal_zone_edit', {id: row.id}|merge(listParams)) }}"
+                                       title="Bearbeiten" aria-label="{{ row.label }} bearbeiten">{{ icons.icon('pencil') }}</a>
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% endif %}
+                {% else %}
+                    {% if status is not empty %}
+                        <tr>
+                            <td colspan="{{ canEdit ? 8 : 7 }}" class="text-center text-body-secondary py-4">Keine Einträge gefunden.</td>
+                        </tr>
+                    {% endif %}
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if form %}
+            <datalist id="postal-zone-partner-options">
+                {% for partner in partnerOptions %}
+                    <option value="{{ partner.shortName }}" label="{{ partner.name }}"></option>
+                {% endfor %}
+            </datalist>
+            <datalist id="postal-zone-product-options">
+                {% for product in productOptions %}
+                    <option value="{{ product.code }}"{% if product.name %} label="{{ product.name }}"{% endif %}></option>
+                {% endfor %}
+            </datalist>
+        {% endif %}
+    </div>
+    {{ listing.pager(rows) }}
+    </turbo-frame>
+{% endblock %}

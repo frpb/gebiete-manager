@@ -1,0 +1,15 @@
+{% extends '@KnpMenu/menu.html.twig' %}
+
+{% block linkElement %}
+    {%- import 'macros/icon.html.twig' as icon -%}
+    {#- title: Tooltip, wenn auf schmalen Bildschirmen nur das Symbol zu sehen ist. -#}
+    {%- set linkAttributes = item.linkAttributes|merge({title: item.label}) -%}
+    {%- if matcher.isCurrent(item) -%}
+        {%- set linkAttributes = linkAttributes|merge({class: ((linkAttributes.class|default('')) ~ ' active')|trim, 'aria-current': 'page'}) -%}
+    {%- endif -%}
+    <a href="{{ item.uri }}"{% for name, value in linkAttributes %}{{ ' %s="%s"'|format(name, value|e)|raw }}{% endfor %}>
+        {{- icon.icon(item.getExtra('icon', 'circle')) -}}
+        {# Ausgeschrieben; auf schmalen Bildschirmen nur das Symbol (Text dann nur für Screenreader, siehe app.css). #}
+        <span class="app-nav-label">{{ block('label') }}</span>
+    </a>
+{% endblock %}

@@ -1,0 +1,11 @@
+{# Haken "Partner nimmt am Hub teil". Eigener turbo-frame: Ein Klick speichert sofort und tauscht nur diese Zelle aus. #}
+<turbo-frame id="partner-hub-{{ partner.id }}-{{ hub.code }}">
+    <form method="post" action="{{ path('app_partner_hub', {id: partner.id, code: hub.code}) }}" class="m-0">
+        <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+        {# autocomplete="off": Browser stellen beim Neuladen sonst einen alten Häkchen-Zustand wieder her. #}
+        <input class="form-check-input m-0" type="checkbox" name="member" value="1" autocomplete="off"{{ member ? ' checked' }}
+               onchange="this.form.requestSubmit()"
+               title="{{ member ? 'Nimmt am ' ~ hub.name ~ ' teil – zum Entfernen klicken' : 'Nimmt nicht am ' ~ hub.name ~ ' teil – zum Hinzufügen klicken' }}"
+               aria-label="{{ partner.label }} nimmt am Hub {{ hub.label }} teil">
+    </form>
+</turbo-frame>

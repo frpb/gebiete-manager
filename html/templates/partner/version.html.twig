@@ -1,0 +1,67 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Partner – Version gültig bis {{ currentVersion|date('d.m.Y') }}{% endblock %}
+
+{# Partner einer gesicherten Version (srel_partner_version): so, wie sie beim Anlegen der Version waren. Nur lesen. #}
+{% block content %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Partner</h1>
+            <p class="text-body-secondary mb-0">Stand beim Anlegen der Version: Stammdaten, Adressen, Hub-Teilnahme und Produktausschluss. Änderungen nur im aktuellen Stand.</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            {% include 'partner/_version_select.html.twig' %}
+            <span class="badge text-bg-secondary align-self-end mb-1" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig bis {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle app-table-compact">
+            <thead>
+                <tr>
+                    <th scope="col">Status</th>
+                    <th scope="col">Relid</th>
+                    <th scope="col">Kürzel</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Telefon / USt-ID</th>
+                    <th scope="col">Rechnungsadresse</th>
+                    <th scope="col">Lieferadresse</th>
+                    {% for hub in hubs %}
+                        <th scope="col" class="text-center px-1" title="{{ hub.name }}">{{ hub.code }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for partner in partners %}
+                    <tr class="{{ partner.active ? '' : 'text-body-secondary' }}">
+                        <td>{% if partner.active %}<span class="badge text-bg-success">aktiv</span>{% else %}<span class="badge text-bg-secondary">deaktiviert</span>{% endif %}</td>
+                        <td>{{ partner.relId }}</td>
+                        <td>{% if partner.shortName %}<span class="badge text-bg-dark">{{ partner.shortName }}</span>{% else %}–{% endif %}</td>
+                        <td class="text-nowrap">
+                            {{ partner.name }}
+                            {% if partner.excluded %}
+                                <span class="small text-nowrap" title="Produktausschluss: diese Produkte führt der Partner nicht">
+                                    <span class="text-body-secondary ms-1">ohne</span>
+                                    {%- for code in partner.excluded %} <span class="badge text-bg-danger-subtle text-danger-emphasis">{{ code }}</span>{% endfor %}
+                                </span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-nowrap">{{ partner.phone ?? '–' }} <span class="text-body-secondary">· {{ partner.vatId ?? '–' }}</span></td>
+                        <td class="small text-nowrap">{{ partner.billing ?: '–' }}</td>
+                        <td class="small text-nowrap">
+                            {% if partner.delivery %}{{ partner.delivery }}{% else %}<span class="text-body-secondary">wie Rechnungsadresse</span>{% endif %}
+                        </td>
+                        {% for hub in hubs %}
+                            <td class="text-center px-1">{% if hub.code in partner.hubs %}<span title="nimmt teil">✓</span>{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                        {% endfor %}
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="{{ 7 + hubs|length }}" class="text-center text-body-secondary py-4">Für diese Version sind keine Partnerdaten gesichert.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="small text-body-secondary">{{ partners|length }} Partner</p>
+{% endblock %}

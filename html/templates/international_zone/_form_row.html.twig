@@ -1,0 +1,27 @@
+{# app-row-form: Enter speichert, Escape oder Klick außerhalb der Zeile bricht ab (assets/row_edit.js) #}
+{% set fieldAttr = {form: 'izone-row-form', class: 'form-control-sm'} %}
+<tr class="table-warning app-row-form">
+    <td>
+        {{ form_widget(form.countryCode, {attr: fieldAttr|merge({'aria-label': 'Land', maxlength: 2, style: 'text-transform: uppercase', autocomplete: 'off', autofocus: true})}) }}
+        {{ form_errors(form.countryCode) }}
+    </td>
+    <td>
+        {{ form_widget(form.zipFrom, {attr: fieldAttr|merge({'aria-label': 'PLZ von', maxlength: 10})}) }}
+        {{ form_errors(form.zipFrom) }}
+    </td>
+    <td>
+        {{ form_widget(form.zipTo, {attr: fieldAttr|merge({'aria-label': 'PLZ bis', maxlength: 10})}) }}
+        {{ form_errors(form.zipTo) }}
+    </td>
+    <td>
+        {{ form_widget(form.zone, {attr: fieldAttr|merge({'aria-label': 'Zone', min: 0})}) }}
+        {{ form_errors(form.zone) }}
+    </td>
+    <td class="text-end text-nowrap">
+        {{ form_start(form, {attr: {id: 'izone-row-form', 'data-turbo-action': 'advance', 'data-row-form': ''}}) }}
+            {{ form_errors(form) }}
+            <button class="btn btn-danger btn-sm" type="submit">Speichern</button>
+            <a class="btn btn-outline-secondary btn-sm" data-row-cancel data-turbo-action="advance" href="{{ path('app_international_zone_index', listParams) }}">Abbrechen</a>
+        {{ form_end(form) }}
+    </td>
+</tr>
