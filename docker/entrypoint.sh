@@ -1,5 +1,5 @@
 #!/bin/sh
-# Entrypoint für alle App-Container (init, init-db, web).
+# Entrypoint für alle App-Container (init, init-db, web, worker).
 # Zugangsdaten werden beim allerersten Start automatisch erzeugt und im Volume /secrets abgelegt,
 # damit der Stack ohne jede Konfiguration startet.
 set -e
@@ -97,6 +97,14 @@ init_db() {
 case "$1" in
     init-db)
         init_db
+        ;;
+    worker)
+        # Hintergrunddienst (Symfony Messenger), z. B. Entfernungsabfrage der PLZ-Zuordnung. Beendet sich nach einer
+        # Stunde bzw. 256 MB und wird von Docker neu gestartet (restart: unless-stopped) - so bleibt er frisch.
+        wait_for_db
+        mkdir -p var/cache var/log
+        chown -R www-data:www-data var
+        exec su -s /bin/sh www-data -c "php bin/console messenger:consume async --time-limit=3600 --memory-limit=256M --no-interaction -v"
         ;;
     apache2-foreground)
         wait_for_db

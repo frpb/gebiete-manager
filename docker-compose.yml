@@ -4,7 +4,7 @@
 #   docker compose up -d --build      (oder in Portainer: Stacks -> Add stack -> Repository)
 #
 # Startreihenfolge:
-#   init (Secrets) -> database (healthy) -> init-db (Migrationen, erster Admin, beendet sich) -> web
+#   init (Secrets) -> database (healthy) -> init-db (Migrationen, erster Admin, beendet sich) -> web + worker
 # Beim ersten Start werden DB-Passwörter, APP_SECRET und das Admin-Passwort automatisch erzeugt.
 # Das Admin-Passwort steht im Log des Containers "init" (Portainer: Containers -> osl-init -> Logs).
 #
@@ -90,6 +90,25 @@ services:
       timeout: 5s
       retries: 10
       start_period: 90s
+
+  # Hintergrunddienst (Symfony Messenger): arbeitet die Warteschlange ab, z. B. die Entfernungsabfrage der
+  # PLZ-Zuordnung (Distance-API). Startet sich nach einer Stunde selbst neu; ein Redeploy übernimmt neuen Code.
+  worker:
+    container_name: osl-worker
+    build: .
+    image: osl-app:latest
+    pull_policy: build
+    command: ["worker"]
+    restart: unless-stopped
+    environment: *app-env
+    volumes:
+      - secrets:/secrets
+      - app_log:/var/www/app/var/log
+    depends_on:
+      database:
+        condition: service_healthy
+      init-db:
+        condition: service_completed_successfully
 
   database:
     container_name: osl-db

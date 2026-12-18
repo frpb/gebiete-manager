@@ -31,6 +31,7 @@ final class DatabaseBackup
         'ausr_user',                    // Benutzer mit Passwort-Hashes
         'ausr_user_role',               // Rollenzuordnung der Benutzer
         'ausr_role',                    // Rollen
+        'sapp_setting',                 // Einstellungen mit Zugangsdaten (z. B. Token der Distance-API)
         'messenger_messages',           // Warteschlange (kann Mails o. Ä. enthalten)
         'doctrine_migration_versions',  // Migrationsstand gehört zum jeweiligen System
     ];

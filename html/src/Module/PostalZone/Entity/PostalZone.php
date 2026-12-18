@@ -68,6 +68,14 @@ class PostalZone
     #[ORM\InverseJoinColumn(name: 'pzp_prdcode', referencedColumnName: 'prd_code', nullable: false)]
     private Collection $products;
 
+    /** Straßenentfernung in km vom zustellenden Partner (Distance-API, PostalZoneDistance); NULL = noch nicht ermittelt. */
+    #[ORM\Column(name: 'pzo_distance_km', nullable: true)]
+    private ?int $distanceKm = null;
+
+    /** Abgangsort der Entfernung: Land und PLZ des zustellenden Partners, z. B. "DE 34117". */
+    #[ORM\Column(name: 'pzo_distance_from', length: 20, nullable: true)]
+    private ?string $distanceFrom = null;
+
     /** Aus welcher Zonen-Version übernommen: gültig bis (NULL = aktueller Bestand). */
     #[ORM\Column(name: 'pzo_source_valid_to', type: 'date_immutable', nullable: true)]
     private ?\DateTimeImmutable $sourceValidTo = null;
@@ -212,6 +220,22 @@ class PostalZone
     public function getTakenAt(): \DateTimeImmutable
     {
         return $this->takenAt;
+    }
+
+    public function getDistanceKm(): ?int
+    {
+        return $this->distanceKm;
+    }
+
+    /** Zone 1–5 aus der Entfernung (PostalZoneDistance::zoneFor); null = Entfernung unbekannt. */
+    public function getDistanceZone(): ?int
+    {
+        return \App\Module\PostalZone\Service\PostalZoneDistance::zoneFor($this->distanceKm);
+    }
+
+    public function getDistanceFrom(): ?string
+    {
+        return $this->distanceFrom;
     }
 
     public function getEditedAt(): ?\DateTimeImmutable

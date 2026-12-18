@@ -2,6 +2,7 @@
 
 namespace App\Module\Zone\Export;
 
+use App\Module\PostalZone\Service\PostalZoneDistance;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -20,8 +21,11 @@ use Doctrine\DBAL\Connection;
  * - OEC…: 1 = Produkt wird angeboten, 0 = nicht. 0, wenn eine Produktausschluss-Zone (OSL-PROD) das Gebiet berührt,
  *   der Zustellpartner das Produkt ausschließt oder das Produkt deaktiviert ist.
  * - ZONE: internationale Zone (sizo_international_zone, aus derselben Version wie die Zonen) zu Land und PLZ-Bereich.
- *   Überschneiden sich Bereiche, gilt der genaue bzw. engste. Ohne passende Zone leer –
- *   so auch für Deutschland (nationale Zonen werden später über Entfernung bzw. Webservice ermittelt).
+ *   Überschneiden sich Bereiche, gilt der genaue bzw. engste. Ohne passende Zone leer.
+ *   Deutschland: Zone 1–5 aus der Straßenentfernung vom Zustellpartner zur PLZ (PostalZoneDistance::zoneFor, Entfernungen
+ *   aus dem Zwischenspeicher sdis_distance der Distance-API; Abgangsort = aktuelle Liefer- bzw. Rechnungsanschrift des
+ *   Partners). Das Gebiet wird geteilt, wo sich die Zone ändert; PLZ ohne gespeicherte Entfernung übernehmen die Zone
+ *   der vorherigen PLZ (am Anfang die der nächsten). Ist für ein Gebiet keine Entfernung gespeichert, bleibt ZONE leer.
  * - BALLUNGSRAUM … MAUT: Aufschläge (ssur_surcharge) nach ihrer Bezeichnung; ohne PLZ gilt ein Aufschlag für das
  *   ganze Land, mit PLZ (bzw. PLZ-Bereich) nur dort und wird dort zum Landeswert addiert (Gebiete werden an den
  *   Grenzen geteilt). Aufschläge aus derselben Version wie die Zonen. ZUSCHLAG = Summe der fünf Spalten.
@@ -52,6 +56,9 @@ final class OslGebieteExport implements ZoneExportInterface
         'GEBIETSZUSCHLAG' => 'gebietszuschlag',
         'MAUT' => 'maut',
     ];
+
+    /** Land, dessen Zone aus der Entfernung (Distance-API) statt aus den internationalen Zonen kommt. */
+    private const DISTANCE_ZONE_COUNTRY = 'DE';
 
     public function __construct(private readonly Connection $connection)
     {
@@ -104,6 +111,7 @@ final class OslGebieteExport implements ZoneExportInterface
         }
         $internationalZones = $this->fetchInternationalZones($validTo);
         [$surchargesByZip, $surchargesByCountry] = $this->fetchSurcharges($validTo);
+        [$partnerOrigins, $distances] = $this->fetchDistances();
 
         foreach ($this->fetchZones(TflowGebieteExport::ZONE_TYPE, $validTo) as $country => $areas) {
             $country = (string) $country;
@@ -116,9 +124,13 @@ final class OslGebieteExport implements ZoneExportInterface
                 $surchargesByZip[$country] ?? [],
             ];
             foreach ($areas as $area) {
+                // Deutschland: Entfernungszonen des Zustellpartners für dieses Gebiet (gehen statt der internationalen Zone).
+                $distanceZones = self::DISTANCE_ZONE_COUNTRY === $country
+                    ? self::distanceZones($area, $distances[$partnerOrigins[$area['partnerId']] ?? ''][$country] ?? [])
+                    : [];
                 // Gebiet an den Grenzen der übrigen Zonen aufteilen: jeder Teil hat durchgehend gleiche Werte.
                 $parts = [];
-                foreach (self::split($area, $others) as $segment) {
+                foreach (self::split($area, [...$others, $distanceZones]) as $segment) {
                     $excluded = $partnerExclusions[$area['partnerId']] ?? [];
                     foreach (self::findAll($productZones[$country] ?? [], $segment) as $productZone) {
                         $excluded += $productZone['products'];
@@ -129,7 +141,9 @@ final class OslGebieteExport implements ZoneExportInterface
                         'deliveryTime' => self::find($deliveryTimes[$country] ?? [], $segment)['value'] ?? null,
                         'pickupTime' => self::find($pickupTimes[$country] ?? [], $segment)['value'] ?? null,
                         'excluded' => $excluded,
-                        'zone' => self::find($internationalZones[$country] ?? [], $segment)['value'] ?? '',
+                        'zone' => self::DISTANCE_ZONE_COUNTRY === $country
+                            ? (self::find($distanceZones, $segment)['value'] ?? '')
+                            : (self::find($internationalZones[$country] ?? [], $segment)['value'] ?? ''),
                         'surcharges' => self::resolveSurcharges(
                             $surchargesByCountry[$country] ?? [],
                             self::findAll($surchargesByZip[$country] ?? [], $segment),
@@ -394,6 +408,74 @@ final class OslGebieteExport implements ZoneExportInterface
         }
 
         return [$zones, $byCountry];
+    }
+
+    /**
+     * Abgangsort je Partner (Land + PLZ der Liefer-, sonst Rechnungsanschrift) und gespeicherte Entfernungen
+     * je Abgangsort und Empfangsland, sortiert nach PLZ.
+     *
+     * @return array{array<int, string>, array<string, array<string, list<array{plz: string, km: int}>>>}
+     */
+    private function fetchDistances(): array
+    {
+        $origins = [];
+        try {
+            foreach ($this->connection->iterateAssociative(
+                'SELECT p.rel_id AS id, a.adr_cntcode AS country, a.adr_postcode AS plz FROM srel_partner p
+                 JOIN sadr_address a ON a.adr_adrid = COALESCE(p.rel_delivery_adrid, p.rel_billing_adrid)
+                 WHERE a.adr_postcode IS NOT NULL AND a.adr_postcode <> \'\'',
+            ) as $row) {
+                $origins[(int) $row['id']] = $row['country'].'|'.$row['plz'];
+            }
+            $distances = [];
+            foreach ($this->connection->iterateAssociative(
+                'SELECT dis_from_cntcode AS fc, dis_from_plz AS fp, dis_to_cntcode AS tc, dis_to_plz AS tp, dis_km AS km
+                 FROM sdis_distance WHERE dis_km IS NOT NULL AND dis_to_cntcode = ? ORDER BY dis_to_plz',
+                [self::DISTANCE_ZONE_COUNTRY],
+            ) as $row) {
+                $distances[$row['fc'].'|'.$row['fp']][(string) $row['tc']][] = ['plz' => (string) $row['tp'], 'km' => (int) $row['km']];
+            }
+        } catch (\Throwable) {
+            return [[], []]; // Tabelle sdis_distance fehlt noch (Migration nicht gelaufen).
+        }
+
+        return [$origins, $distances];
+    }
+
+    /**
+     * Entfernungszonen innerhalb eines Gebiets als lückenlose PLZ-Bereiche: ein Bereich je Folge gleicher Zone;
+     * er reicht bis vor die PLZ, ab der eine andere Zone gilt (der erste beginnt am Gebietsanfang, der letzte endet am
+     * Gebietsende). Nur für rein numerische PLZ gleicher Länge.
+     *
+     * @param array{from: string, to: string, key: array{string, string}} $area
+     * @param list<array{plz: string, km: int}>                         $distances nach PLZ sortiert
+     *
+     * @return list<array{from: string, to: string, key: array{string, string}, value: string}>
+     */
+    private static function distanceZones(array $area, array $distances): array
+    {
+        $length = \strlen($area['from']);
+        if ([] === $distances || !ctype_digit($area['from']) || !ctype_digit($area['to']) || \strlen($area['to']) !== $length) {
+            return [];
+        }
+        $runs = [];
+        foreach ($distances as $distance) {
+            if (\strlen($distance['plz']) !== $length || $distance['plz'] < $area['from'] || $distance['plz'] > $area['to']) {
+                continue;
+            }
+            $zone = (string) PostalZoneDistance::zoneFor($distance['km']);
+            if ([] === $runs || end($runs)['value'] !== $zone) {
+                $runs[] = ['from' => $distance['plz'], 'value' => $zone];
+            }
+        }
+        $zones = [];
+        foreach ($runs as $i => $run) {
+            $from = 0 === $i ? $area['from'] : $run['from'];
+            $to = isset($runs[$i + 1]) ? str_pad((string) ((int) $runs[$i + 1]['from'] - 1), $length, '0', STR_PAD_LEFT) : $area['to'];
+            $zones[] = ['from' => $from, 'to' => $to, 'key' => [self::pad($from), self::pad($to)], 'value' => $run['value']];
+        }
+
+        return $zones;
     }
 
     /** "Fährkosten" → "faehrkosten", "Gebiets-Zuschlag" → "gebietszuschlag". */

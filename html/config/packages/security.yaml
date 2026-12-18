@@ -39,6 +39,7 @@ security:
         - { path: ^/dashboard(?:/|$), roles: ROLE_USER }
         - { path: ^/users(?:/|$), roles: ROLE_ADMIN }
         - { path: ^/backup(?:/|$), roles: ROLE_ADMIN }
+        - { path: ^/settings(?:/|$), roles: ROLE_ADMIN }
         # Zonen ansehen darf jeder angemeldete Benutzer; Bearbeiten prüft ZoneController (ROLE_ZONE_EDIT).
         - { path: ^/zones(?:/|$), roles: ROLE_USER }
         - { path: ^/countries(?:/|$), roles: ROLE_ZONE_EDIT }

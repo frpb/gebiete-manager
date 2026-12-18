@@ -17,6 +17,9 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use App\Module\Authentication\Entity\User;
+use App\Module\PostalZone\Service\DistanceJob;
+use App\Module\PostalZone\Service\PostalZoneDistance;
 use App\Module\Zone\Service\VersionChangeTracker;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -39,6 +42,7 @@ final class PostalZoneController extends AbstractListController
         'no-pickup-hours' => 'Ohne Laufzeit Abholung',
         'products' => 'Mit Produktausschluss',
         'edited' => 'Von Hand geändert',
+        'no-distance' => 'Ohne Entfernung',
         'since-version' => 'Seit letzter Version geändert',
     ];
 
@@ -47,7 +51,69 @@ final class PostalZoneController extends AbstractListController
         private readonly PostalZoneTakeover $takeover,
         private readonly PostalZoneWriter $writer,
         private readonly VersionChangeTracker $changeTracker,
+        private readonly PostalZoneDistance $distance,
+        private readonly DistanceJob $distanceJob,
     ) {
+    }
+
+    /**
+     * Entfernungen im Hintergrund abfragen (Messenger, Container osl-worker): fehlende oder mit refresh=1 alle neu.
+     * Der Starter wird beim nächsten Seitenaufruf nach dem Ende informiert (DistanceJobNotifier).
+     */
+    #[IsGranted(self::EDIT_ROLE)]
+    #[Route('/distance', name: 'app_postal_zone_distance', methods: ['POST'])]
+    public function distance(Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('postal-zone-distance', (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
+        }
+        $user = $this->getUser();
+        try {
+            $job = $this->distanceJob->start(
+                $request->request->getBoolean('refresh'),
+                $user instanceof User ? (int) $user->getId() : 0,
+                (string) $user?->getUserIdentifier(),
+            );
+            $this->addFlash('success', sprintf(
+                'Die Abfrage von %s Entfernungen läuft im Hintergrund. Du kannst weiterarbeiten – sobald alle aktuell sind, erscheint hier eine Meldung.',
+                number_format($job['total'], 0, ',', '.'),
+            ));
+        } catch (\DomainException $exception) {
+            $this->addFlash('danger', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_postal_zone_index', $this->listParams($request));
+    }
+
+    #[IsGranted(self::EDIT_ROLE)]
+    #[Route('/distance/cancel', name: 'app_postal_zone_distance_cancel', methods: ['POST'])]
+    public function cancelDistance(Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('postal-zone-distance', (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
+        }
+        $this->distanceJob->cancel();
+        $this->addFlash('warning', 'Die Abfrage der Entfernungen wird abgebrochen. Bereits abgefragte Entfernungen bleiben gespeichert.');
+
+        return $this->redirectToRoute('app_postal_zone_index', $this->listParams($request));
+    }
+
+    /** Stand der Hintergrundabfrage (Turbo-Frame, lädt sich während der Abfrage alle 5 Sekunden neu). */
+    #[IsGranted(self::EDIT_ROLE)]
+    #[Route('/distance/status', name: 'app_postal_zone_distance_status', methods: ['GET'])]
+    public function distanceStatus(Request $request): Response
+    {
+        return $this->render('postal_zone/_distance_job.html.twig', $this->distanceJobView() + ['listParams' => $this->listParams($request)]);
+    }
+
+    /** @return array{distanceStatus: array<string, mixed>, distanceConfigured: bool, distanceJob: ?array<string, mixed>} */
+    private function distanceJobView(): array
+    {
+        return [
+            'distanceStatus' => $this->distance->status(),
+            'distanceConfigured' => $this->distance->isConfigured(),
+            'distanceJob' => $this->distanceJob->get(),
+        ];
     }
 
     #[IsGranted('ROLE_USER')]
@@ -67,6 +133,8 @@ final class PostalZoneController extends AbstractListController
 
         if ($form->isSubmitted() && $form->isValid()) {
             $this->entityManager->flush();
+            // Anderer zustellender Partner → Entfernung aus dem Zwischenspeicher (oder leer bis zur nächsten Abfrage).
+            $this->distance->applyCached($zone->getCountry()->getCode());
             $this->addFlash('success', sprintf('%s wurde gespeichert.', $zone->getLabel()));
 
             return $this->redirectToRoute('app_postal_zone_index', $this->listParams($request));
@@ -88,6 +156,8 @@ final class PostalZoneController extends AbstractListController
 
         try {
             $result = $this->takeover->takeOver('' === $country ? null : $country);
+            // Bereits bekannte Entfernungen (Zwischenspeicher) gleich übernehmen.
+            $this->distance->applyCached();
             $this->addFlash('success', sprintf(
                 '%s Zeilen für %s aus den aktuellen Zonen übernommen (vorher geleert: %s Zeilen). Mit Verteilergebiet Zustellung: %s, mit Laufzeit Zustellung: %s, mit Produktausschluss: %s.%s',
                 number_format($result['rows'], 0, ',', '.'),
@@ -267,6 +337,9 @@ final class PostalZoneController extends AbstractListController
                 }
             }
         });
+        if (array_key_exists('pzo_delivery_relid', $set)) {
+            $this->distance->applyCached();
+        }
         // Geänderte Zeilen sind im EntityManager evtl. schon geladen: nicht mit alten Werten weiterarbeiten.
         $this->entityManager->clear();
 
@@ -297,6 +370,8 @@ final class PostalZoneController extends AbstractListController
             'takeoverCountries' => $canEdit ? $this->takeover->availableCountries() : [],
             'writeCountries' => $canEdit ? $this->writer->availableCountries() : [],
             'writeTypes' => PostalZoneWriter::TYPES,
+            // Entfernungen (Distance-API): Stand des Zwischenspeichers und ob ein Token hinterlegt ist.
+            'distanceView' => $canEdit ? $this->distanceJobView() : null,
             // Auswahllisten für die Einzelbearbeitung und die Sammeländerung.
             'partnerOptions' => $canEdit ? $this->partnerOptions() : [],
             'productOptions' => $canEdit ? $this->entityManager->getRepository(Product::class)->findBy([], ['sortOrder' => 'ASC', 'code' => 'ASC']) : [],
@@ -322,6 +397,7 @@ final class PostalZoneController extends AbstractListController
                 'deliveryPartner' => 'dp.shortName',
                 'pickupPartner' => 'pp.shortName',
                 'edited' => 'z.editedAt',
+                'distance' => 'z.distanceKm',
             ],
             defaultSort: 'plz',
             tiebreakers: ['z.ort', 'z.id'],
@@ -367,6 +443,7 @@ final class PostalZoneController extends AbstractListController
             'no-pickup-hours' => $queryBuilder->andWhere('z.pickupHours IS NULL'),
             'products' => $queryBuilder->andWhere('z.products IS NOT EMPTY'),
             'edited' => $queryBuilder->andWhere('z.editedAt IS NOT NULL'),
+            'no-distance' => $queryBuilder->andWhere('z.distanceKm IS NULL'),
             // Werte weichen von dem ab, was die Zonen der letzten Version für die PLZ ergeben (VersionChangeTracker).
             'since-version' => [] !== ($changedIds = array_keys($this->changeTracker->changes('postalZones')['rows'] ?? []))
                 ? $queryBuilder->andWhere('z.id IN (:changedIds)')->setParameter('changedIds', $changedIds)

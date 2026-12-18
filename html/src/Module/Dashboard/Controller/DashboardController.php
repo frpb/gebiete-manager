@@ -3,6 +3,7 @@
 namespace App\Module\Dashboard\Controller;
 
 use App\Module\PostalArea\Controller\PostalAreaImportController;
+use App\Module\Setting\Service\AppSettings;
 use App\Module\Zone\Controller\ZoneController;
 use Doctrine\DBAL\Connection;
 use App\Module\Zone\Export\ZoneExportRegistry;
@@ -14,7 +15,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class DashboardController extends AbstractController
 {
     #[Route('/dashboard', name: 'app_dashboard', methods: ['GET'])]
-    public function index(ZoneVersionService $zoneVersions, ZoneExportRegistry $zoneExports, Connection $connection): Response
+    public function index(ZoneVersionService $zoneVersions, ZoneExportRegistry $zoneExports, Connection $connection, AppSettings $settings): Response
     {
         // Zonen-Versionen und PLZ-Import nur für Benutzer, die Zonen bearbeiten dürfen.
         $canManageZoneVersions = $this->isGranted(ZoneController::EDIT_ROLE);
@@ -39,6 +40,11 @@ final class DashboardController extends AbstractController
             'currentZoneCount' => $versions[0]['count'] ?? 0,
             // Downloads je Version (eine Spalte je Download-Klasse).
             'zoneExports' => $canManageZoneVersions ? $zoneExports->all() : [],
+            // Schnittstellen (nur Administratoren): Distance-API – Adresse und Zustand des Tokens (nie der Token selbst).
+            'distanceApi' => $this->isGranted('ROLE_ADMIN') ? [
+                'url' => $settings->get(AppSettings::DISTANCE_API_URL, AppSettings::DISTANCE_API_URL_DEFAULT),
+                'token' => $settings->secretStatus(AppSettings::DISTANCE_API_TOKEN),
+            ] : null,
         ]);
     }
 }

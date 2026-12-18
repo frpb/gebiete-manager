@@ -5,6 +5,7 @@
 {% block content %}
     {% import 'macros/listing.html.twig' as listing %}
     {% import 'macros/icon.html.twig' as icons %}
+    {% import _self as pz %}
 
     <div class="mb-3">
         <h1 class="h3 mb-1">PLZ-Zuordnung</h1>
@@ -78,6 +79,11 @@
             <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-write') }}">
             <button class="btn btn-danger btn-sm" type="submit"{{ writeCountries is empty ? ' disabled title="Die PLZ-Zuordnung ist noch leer."' }}>Daten schreiben</button>
         </form>
+
+        {# Entfernungen (Distance-API): Abfrage im Hintergrund, Stand lädt sich während der Abfrage selbst neu. #}
+        {% if distanceView %}
+            {% include 'postal_zone/_distance_job.html.twig' with distanceView %}
+        {% endif %}
     {% endif %}
 
     <turbo-frame id="postal-zone-list">
@@ -203,6 +209,7 @@
                     {{ listing.th(rows, 'deliveryPartner', 'Verteilergebiet Zustellung') }}
                     {{ listing.th(rows, 'pickupPartner', 'Verteilergebiet Abholung') }}
                     {{ listing.th(rows, 'products', 'Produktausschluss') }}
+                    {{ listing.th(rows, 'distance', 'Entfernung / Zone') }}
                     {% if canEdit %}<th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>{% endif %}
                 </tr>
             </thead>
@@ -239,6 +246,7 @@
                                     </div>
                                 {% endif %}
                             </td>
+                            <td class="small text-body-secondary" title="Wird aus dem zustellenden Partner ermittelt">{{ pz.distance(row) }}</td>
                             <td class="text-end text-nowrap">
                                 {{ form_start(form, {attr: {id: 'postal-zone-row-form', 'data-turbo-action': 'advance', 'data-row-form': ''}}) }}
                                     {{ form_errors(form) }}
@@ -292,6 +300,7 @@
                                     <span class="badge text-bg-secondary fw-normal ms-1" title="Produktausschluss beim Partner {{ row.deliveryPartner.shortName ?? row.deliveryPartner.name }} – gilt für alle seine PLZ, Pflege unter Partner">{{ icons.icon('lock') }} {{ row.partnerExcludedCodes|join('|') }}</span>
                                 {% endif %}
                             </td>
+                            <td class="text-nowrap">{{ pz.distance(row) }}</td>
                             {% if canEdit %}
                                 <td class="text-end">
                                     <a class="btn btn-outline-secondary btn-sm app-btn-icon visually-hidden-focusable" data-row-edit href="{{ path('app_postal_zone_edit', {id: row.id}|merge(listParams)) }}"
@@ -303,7 +312,7 @@
                 {% else %}
                     {% if status is not empty %}
                         <tr>
-                            <td colspan="{{ (canEdit ? 8 : 7) + (bulk ? 1 : 0) }}" class="text-center text-body-secondary py-4">Keine Einträge gefunden.</td>
+                            <td colspan="{{ (canEdit ? 9 : 8) + (bulk ? 1 : 0) }}" class="text-center text-body-secondary py-4">Keine Einträge gefunden.</td>
                         </tr>
                     {% endif %}
                 {% endfor %}
@@ -326,3 +335,15 @@
     {{ listing.pager(rows) }}
     </turbo-frame>
 {% endblock %}
+
+{# Entfernung vom zustellenden Partner und daraus die Zone (PostalZoneDistance::zoneFor). #}
+{% macro distance(row) %}
+    {%- if row.distanceKm is not null -%}
+        <span title="Vom zustellenden Partner ({{ row.distanceFrom }})">{{ row.distanceKm }} km</span>
+        <span class="badge text-bg-info ms-1" title="Zone aus der Entfernung: über 100 km = 5, über 80 = 4, über 50 = 3, über 30 = 2, sonst 1">Zone {{ row.distanceZone }}</span>
+    {%- elseif row.deliveryPartner and not row.distanceFrom -%}
+        <span class="text-body-secondary" title="Der zustellende Partner hat keine PLZ in der Anschrift">keine Partner-PLZ</span>
+    {%- else -%}
+        –
+    {%- endif -%}
+{% endmacro %}

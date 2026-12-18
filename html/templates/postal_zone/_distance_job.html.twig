@@ -1,0 +1,65 @@
+{#
+    Entfernungen (Distance-API) in der PLZ-Zuordnung: Stand des Zwischenspeichers und der Hintergrundabfrage (DistanceJob).
+    Läuft eine Abfrage, lädt sich der Frame alle 5 Sekunden neu (refresh-frame-Controller); danach wird die ganze Seite
+    neu geladen, damit Liste und Meldung aktuell sind.
+#}
+{% set job = distanceJob %}
+{% set active = job and job.state in ['queued', 'running', 'cancelling'] %}
+<turbo-frame id="postal-zone-distance-job" target="_top"
+    {%- if active %} data-controller="refresh-frame" data-refresh-frame-url-value="{{ path('app_postal_zone_distance_status', listParams|default({})) }}" data-refresh-frame-interval-value="5000" data-refresh-frame-reload-when-gone-value="true"{% endif %}>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2"{% if active %} data-refresh-frame-active{% endif %}>
+        <span class="fw-semibold">Entfernungen</span>
+        <span class="small text-body-secondary">
+            {{ distanceStatus.cached|number_format(0, ',', '.') }} von {{ distanceStatus.routes|number_format(0, ',', '.') }} Strecken gespeichert
+            {%- if distanceStatus.missing > 0 %}, {{ distanceStatus.missing|number_format(0, ',', '.') }} offen{% endif %}
+            {%- if distanceStatus.withoutOrigin > 0 %}, {{ distanceStatus.withoutOrigin|number_format(0, ',', '.') }} ohne Partner-PLZ{% endif %}
+            {%- if distanceStatus.oldest %} · älteste Abfrage {{ distanceStatus.oldest|date('d.m.Y') }}{% endif %}
+        </span>
+
+        {% if active %}
+            {% set done = job.fetched + job.failed %}
+            {% set percent = job.total > 0 ? (done * 100 / job.total)|round(0, 'floor') : 0 %}
+            <div class="progress flex-grow-1" style="min-width: 10rem; max-width: 20rem; height: 1.1rem" role="progressbar" aria-label="Fortschritt der Abfrage" aria-valuenow="{{ percent }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: {{ percent }}%">{{ percent }} %</div>
+            </div>
+            <span class="small">
+                {% if job.state == 'queued' %}
+                    {% if date(job.queuedAt) < date('-1 minute') %}
+                        <span class="text-danger" title="Der Container osl-worker arbeitet die Warteschlange ab">Wartet auf den Hintergrunddienst – läuft der Worker?</span>
+                    {% else %}
+                        Wartet auf den Start …
+                    {% endif %}
+                {% elseif job.state == 'cancelling' %}
+                    Wird abgebrochen …
+                {% else %}
+                    {{ job.refresh ? 'Alle neu' : 'Fehlende' }}: {{ done|number_format(0, ',', '.') }} von {{ job.total|number_format(0, ',', '.') }}{% if job.failed > 0 %} ({{ job.failed|number_format(0, ',', '.') }} ohne Entfernung){% endif %}
+                {% endif %}
+                · gestartet von {{ job.userName }}
+            </span>
+            {% if job.state != 'cancelling' %}
+                <form method="post" action="{{ path('app_postal_zone_distance_cancel', listParams|default({})) }}" data-turbo-confirm="Abfrage der Entfernungen abbrechen?">
+                    <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-distance') }}">
+                    <button class="btn btn-outline-secondary btn-sm" type="submit">Abbrechen</button>
+                </form>
+            {% endif %}
+        {% else %}
+            <form class="d-flex flex-wrap align-items-center gap-2" method="post" action="{{ path('app_postal_zone_distance', listParams|default({})) }}"
+                  data-turbo-confirm="Entfernungen im Hintergrund bei der Distance-API abfragen? Du wirst informiert, sobald alle aktuell sind.">
+                <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-distance') }}">
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="distance-refresh" name="refresh" value="1">
+                    <label class="form-check-label small" for="distance-refresh" title="Auch bereits gespeicherte Strecken neu abfragen; bis dahin bleiben die alten Werte stehen">Alle neu abfragen</label>
+                </div>
+                <button class="btn btn-outline-danger btn-sm" type="submit"
+                        {%- if not distanceConfigured %} disabled title="Kein Token für die Distance-API hinterlegt (Dashboard → Schnittstellen)"{% endif %}>Entfernungen abfragen</button>
+            </form>
+            {% if job and job.finishedAt %}
+                <span class="small text-body-secondary">
+                    Letzte Abfrage {{ job.finishedAt|date('d.m.Y H:i') }}:
+                    {% if job.state == 'done' %}fertig{% elseif job.state == 'cancelled' %}abgebrochen{% else %}<span class="text-danger" title="{{ job.error }}">Fehler</span>{% endif %},
+                    {{ job.fetched|number_format(0, ',', '.') }} abgefragt{% if job.failed > 0 %}, {{ job.failed|number_format(0, ',', '.') }} ohne Entfernung{% endif %}
+                </span>
+            {% endif %}
+        {% endif %}
+    </div>
+</turbo-frame>
