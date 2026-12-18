@@ -490,8 +490,11 @@ a.app-lock-open:hover {
 .app-map-status { position: absolute; top: .75rem; left: 50%; transform: translateX(-50%); z-index: 1000; padding: .25rem .75rem;
     background: var(--bs-body-bg); border-radius: var(--bs-border-radius); box-shadow: var(--bs-box-shadow-sm); }
 .app-map-status[hidden] { display: none; }
-.app-map-sidebar { height: calc(100vh - 13rem); min-height: 28rem; }
-.app-map-partners { overflow-y: auto; flex: 1 1 auto; }
+/* Seitenleiste so hoch wie die Karte; nur die Partnerliste (bzw. die Detailansicht) scrollt, Suche und Schalter
+   bleiben oben stehen. min-height: 0 erlaubt den Flex-Kindern, kleiner als ihr Inhalt zu werden. */
+.app-map-sidebar { height: calc(100vh - 13rem); min-height: 28rem; display: flex; flex-direction: column; overflow: hidden; }
+.app-map-sidebar > .card-body { flex: 1 1 auto; min-height: 0; }
+.app-map-partners { overflow-y: auto; flex: 1 1 auto; min-height: 0; margin-right: -.25rem; padding-right: .25rem; }
 .app-map-partner { display: grid; grid-template-columns: .8rem auto 3rem minmax(0, 1fr) auto; align-items: center; gap: .4rem; width: 100%;
     padding: .2rem .35rem; border: 0; border-radius: var(--bs-border-radius-sm); background: none; color: inherit; text-align: left; }
 .app-map-partner:hover { background: var(--bs-tertiary-bg); }
@@ -511,7 +514,7 @@ a.app-lock-open:hover {
     transform: translate(-50%, -50%); }
 @media (max-width: 991.98px) {
     .app-map-layout { grid-template-columns: 1fr; }
-    .app-map-sidebar { height: auto; max-height: 20rem; }
+    .app-map-sidebar { height: 28rem; min-height: 0; }
 }
 
 /* Partner-Standort auf der Karte: Punkt in Partnerfarbe mit dunklem Rand, inaktive Partner gestrichelt. */
