@@ -269,12 +269,17 @@ final class PostalZoneController extends AbstractListController
                 $errors[] = sprintf('Produktausschluss: „%s“ gibt es nicht.', implode('“, „', $missing));
             }
         }
-        $replaceProducts = 'replace' === $productMode && !empty($input['productsClear']);
+        // "leeren": alle Produktausschlüsse der Zeilen entfernen (wie Ersetzen durch keinen), unabhängig von der gewählten Art.
+        $replaceProducts = !empty($input['productsClear']);
+        if ($replaceProducts) {
+            $productMode = 'replace';
+            $codes = [];
+        }
         if ([] !== $codes || $replaceProducts) {
             $summary[] = match ($productMode) {
                 'add' => 'Produktausschluss + '.implode('|', $codes),
                 'remove' => 'Produktausschluss − '.implode('|', $codes),
-                'replace' => 'Produktausschluss = '.([] === $codes ? 'keiner' : implode('|', $codes)),
+                'replace' => [] === $codes ? 'Produktausschluss geleert' : 'Produktausschluss = '.implode('|', $codes),
             };
         }
         if ([] !== $errors) {
@@ -315,7 +320,7 @@ final class PostalZoneController extends AbstractListController
                 }
                 $connection->executeStatement('UPDATE spzo_postal_zone SET '.implode(', ', $assignments).' WHERE pzo_id IN ('.$in.')', $params);
 
-                // Ersetzen nur mit angegebenen Produkten oder ausdrücklich "keine" – sonst bleibt der Produktausschluss.
+                // Ersetzen nur mit angegebenen Produkten oder ausdrücklich "leeren" – sonst bleibt der Produktausschluss.
                 if ('replace' === $productMode && ([] !== $codes || $replaceProducts)) {
                     $connection->executeStatement('DELETE FROM spzo_postal_zone_product WHERE pzp_pzoid IN ('.$in.')');
                 } elseif ('remove' === $productMode && [] !== $codes) {

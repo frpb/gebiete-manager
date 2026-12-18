@@ -60,7 +60,7 @@ export default class extends Controller {
         this.refreshForm();
     }
 
-    /** Felder: "leeren" sperrt das Eingabefeld; "keine" gibt es nur beim Ersetzen des Produktausschlusses. */
+    /** Felder: "leeren" sperrt das Eingabefeld; beim Produktausschluss auch die Art der Änderung. */
     refreshForm() {
         this.clearTargets.forEach((checkbox) => {
             const input = this.formTarget.querySelector(`[name="bulk[${checkbox.dataset.field}]"]`);
@@ -68,12 +68,9 @@ export default class extends Controller {
                 input.disabled = checkbox.checked;
             }
         });
-        const replace = this.productsModeTarget.value === 'replace';
-        this.productsClearTarget.closest('.form-check').hidden = !replace;
-        if (!replace) {
-            this.productsClearTarget.checked = false;
-        }
-        this.formTarget.querySelector('[name="bulk[products]"]').disabled = replace && this.productsClearTarget.checked;
+        const clearProducts = this.productsClearTarget.checked;
+        this.productsModeTarget.disabled = clearProducts;
+        this.formTarget.querySelector('[name="bulk[products]"]').disabled = clearProducts;
         this.formTarget.dataset.turboConfirm = this.confirmText();
     }
 
@@ -89,8 +86,8 @@ export default class extends Controller {
         });
         const products = this.formTarget.querySelector('[name="bulk[products]"]').value.trim().toUpperCase();
         const mode = this.productsModeTarget.value;
-        if (mode === 'replace' && this.productsClearTarget.checked) {
-            changes.push('Produktausschluss entfernen (keiner)');
+        if (this.productsClearTarget.checked) {
+            changes.push('Produktausschluss leeren');
         } else if (products !== '') {
             changes.push(`Produktausschluss ${{ add: 'hinzufügen', remove: 'entfernen', replace: 'ersetzen durch' }[mode]} ${products}`);
         }

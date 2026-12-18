@@ -177,6 +177,45 @@ body {
     width: 2rem;
 }
 
+/* PLZ-Zuordnung: feste Spaltenbreiten (colgroup) und gleiche Zeilenhöhe in Ansicht und Bearbeiten-Zeile.
+   Mindestbreite, damit die Tabelle auf schmalen Bildschirmen scrollt statt zu quetschen. */
+.app-postal-zone-table {
+    table-layout: fixed;
+    min-width: 78rem;
+}
+
+.app-postal-zone-table > tbody > tr > td {
+    height: 2.25rem;
+}
+
+/* Feste Spalten: lange Überschriften umbrechen statt in die Nachbarspalte zu laufen. */
+.app-postal-zone-table > thead > tr > th {
+    vertical-align: bottom;
+}
+
+.app-postal-zone-table .app-sort-link {
+    white-space: normal;
+}
+
+/* Eingabefelder und Knöpfe der Bearbeiten-Zeile nicht höher als eine Textzeile. */
+.app-postal-zone-table .app-row-form .form-control-sm {
+    height: 1.625rem;
+    min-height: 1.625rem;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.app-postal-zone-table .app-row-form .app-btn-icon {
+    width: 1.625rem;
+    height: 1.625rem;
+}
+
+.app-postal-zone-table .app-row-form .badge .app-icon,
+.app-postal-zone-table .badge .app-icon {
+    width: .8rem;
+    height: .8rem;
+}
+
 .app-change-dot {
     display: inline-block;
     width: 0.65rem;

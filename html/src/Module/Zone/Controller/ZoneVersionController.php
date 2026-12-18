@@ -2,6 +2,7 @@
 
 namespace App\Module\Zone\Controller;
 
+use App\Module\PostalZone\Service\PostalZoneWriter;
 use App\Module\Zone\Service\ZoneVersionService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -16,7 +17,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class ZoneVersionController extends AbstractController
 {
     #[Route('/zones/versions', name: 'app_zone_version_create', methods: ['POST'])]
-    public function create(Request $request, ZoneVersionService $versions): RedirectResponse
+    public function create(Request $request, ZoneVersionService $versions, PostalZoneWriter $postalZones): RedirectResponse
     {
         if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
@@ -38,7 +39,15 @@ final class ZoneVersionController extends AbstractController
             return $this->redirectToRoute('app_dashboard');
         }
 
-        $this->addFlash('success', sprintf('Neue Version gültig ab %s angelegt: %d PLZ-Bereiche kopiert, dazu die Aufschläge und internationalen Zonen.', $validTo->format('d.m.Y'), $count));
+        // Nach einer neuen Version beginnt die Bearbeitung in der PLZ-Zuordnung wieder mit "Daten holen".
+        $cleared = $postalZones->clearAll();
+
+        $this->addFlash('success', sprintf(
+            'Neue Version gültig ab %s angelegt: %d PLZ-Bereiche kopiert, dazu die Aufschläge und internationalen Zonen.%s',
+            $validTo->format('d.m.Y'),
+            $count,
+            $cleared > 0 ? sprintf(' Die PLZ-Zuordnung wurde geleert (%s Zeilen) – zum Bearbeiten dort wieder „Daten holen“.', number_format($cleared, 0, ',', '.')) : '',
+        ));
 
         return $this->redirectToRoute('app_dashboard');
     }

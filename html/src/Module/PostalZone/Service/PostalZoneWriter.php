@@ -96,6 +96,21 @@ final class PostalZoneWriter
      *
      * @return int Anzahl der entfernten Zeilen
      */
+    /**
+     * Die komplette PLZ-Zuordnung (alle Länder) leeren, z. B. nach dem Anlegen einer neuen Version: Bearbeitet wird
+     * danach erst wieder nach "Daten holen" aus dem aktuellen Bestand. Gespeicherte Entfernungen bleiben erhalten.
+     *
+     * @return int Anzahl der entfernten Zeilen
+     */
+    public function clearAll(): int
+    {
+        return $this->connection->transactional(function (): int {
+            $this->connection->executeStatement('DELETE FROM spzo_postal_zone_product');
+
+            return (int) $this->connection->executeStatement('DELETE FROM spzo_postal_zone');
+        });
+    }
+
     public function clear(string $country): int
     {
         return $this->connection->transactional(function () use ($country): int {

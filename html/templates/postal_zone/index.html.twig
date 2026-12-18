@@ -135,6 +135,8 @@
 
     {# Sammeländerung (bulk_select_controller.js): nur zum Bearbeiten berechtigt und nicht während einer Einzelbearbeitung. #}
     {% set bulk = canEdit and not form and rows.total > 0 %}
+    {# Häkchen-Spalte auch während der Einzelbearbeitung (dann gesperrt), damit sich die Spalten nicht verschieben. #}
+    {% set bulkCol = canEdit and rows.total > 0 %}
     <div{% if bulk %} data-controller="bulk-select" data-bulk-select-total-value="{{ rows.total }}"{% endif %}>
     {% if bulk %}
         <div class="alert alert-warning py-2 px-3 mb-2 small d-flex flex-wrap align-items-center gap-3" data-bulk-select-target="bar" hidden>
@@ -177,9 +179,9 @@
                         <input class="form-control" type="text" id="bulk-products" name="bulk[products]" placeholder="OEC08|OEC12" autocomplete="off"
                                list="postal-zone-product-options" style="text-transform: uppercase; width: 9rem">
                     </div>
-                    <div class="form-check mb-0 mt-1" hidden>
+                    <div class="form-check mb-0 mt-1">
                         <input class="form-check-input" type="checkbox" id="bulk-products-clear" name="bulk[productsClear]" value="1" data-bulk-select-target="productsClear">
-                        <label class="form-check-label" for="bulk-products-clear">keiner (alle entfernen)</label>
+                        <label class="form-check-label" for="bulk-products-clear" title="Alle Produktausschlüsse der ausgewählten Zeilen entfernen">leeren</label>
                     </div>
                 </div>
                 <div class="ms-auto">
@@ -193,12 +195,25 @@
     {% endif %}
 
     <div class="table-responsive">
-        <table class="table table-hover table-sm align-middle">
+        {# Feste Spaltenbreiten (colgroup + table-layout: fixed): Ansicht und Bearbeiten-Zeile sind gleich breit. #}
+        <table class="table table-hover table-sm align-middle app-postal-zone-table">
+            <colgroup>
+                {% if bulkCol %}<col style="width: 2.25rem">{% endif %}
+                <col style="width: 7.5rem">
+                <col>
+                <col style="width: 8rem">
+                <col style="width: 8rem">
+                <col style="width: 9.5rem">
+                <col style="width: 9.5rem">
+                <col style="width: 13rem">
+                <col style="width: 9.5rem">
+                {% if canEdit %}<col style="width: 4.75rem">{% endif %}
+            </colgroup>
             <thead>
                 <tr>
-                    {% if bulk %}
+                    {% if bulkCol %}
                         <th scope="col" class="app-bulk-col">
-                            <input class="form-check-input" type="checkbox" data-bulk-select-target="pageToggle" data-action="bulk-select#togglePage"
+                            <input class="form-check-input" type="checkbox"{% if bulk %} data-bulk-select-target="pageToggle" data-action="bulk-select#togglePage"{% else %} disabled{% endif %}
                                    title="Alle Zeilen dieser Seite auswählen" aria-label="Alle Zeilen dieser Seite auswählen">
                         </th>
                     {% endif %}
@@ -218,8 +233,14 @@
                     {% if form and editId == row.id %}
                         {% set fieldAttr = {form: 'postal-zone-row-form', class: 'form-control-sm', autocomplete: 'off'} %}
                         <tr class="table-warning app-row-form">
-                            <td class="text-nowrap"><span class="badge text-bg-secondary">{{ row.country.code }}</span> <span class="font-monospace">{{ row.plz }}</span></td>
-                            <td>{{ row.ort }}</td>
+                            {% if bulkCol %}
+                                <td class="app-bulk-col"><input class="form-check-input" type="checkbox" disabled aria-label="{{ row.label }} auswählen"></td>
+                            {% endif %}
+                            <td class="text-nowrap"><span class="badge text-bg-secondary" title="{{ row.country.name }}">{{ row.country.code }}</span> <span class="font-monospace">{{ row.plz }}</span></td>
+                            <td>
+                                {{ row.ort }}
+                                {% if row.editedAt %}<span class="badge text-bg-warning ms-1" title="Von Hand geändert am {{ row.editedAt|date('d.m.Y H:i') }}">geändert</span>{% endif %}
+                            </td>
                             <td>
                                 {{ form_widget(form.deliveryHours, {attr: fieldAttr|merge({'aria-label': 'Laufzeit Zustellung in Stunden', inputmode: 'numeric', placeholder: 'Std.', autofocus: true})}) }}
                                 {{ form_errors(form.deliveryHours) }}
@@ -237,21 +258,21 @@
                                 {{ form_errors(form.pickupPartner) }}
                             </td>
                             <td>
-                                {{ form_widget(form.products, {attr: fieldAttr|merge({'aria-label': 'Produktausschluss', placeholder: 'OEC08|OEC12', style: 'text-transform: uppercase', list: 'postal-zone-product-options', 'data-controller': 'product-suggest', 'data-product-suggest-list-value': 'postal-zone-product-options'})}) }}
+                                <div class="d-flex align-items-center gap-1">
+                                    {{ form_widget(form.products, {attr: fieldAttr|merge({'aria-label': 'Produktausschluss', placeholder: 'OEC08|OEC12', style: 'text-transform: uppercase', list: 'postal-zone-product-options', 'data-controller': 'product-suggest', 'data-product-suggest-list-value': 'postal-zone-product-options'})}) }}
+                                    {% if row.partnerExcludedCodes is not empty %}
+                                        {# Nur lesend: wird beim Partner gepflegt, nicht in der PLZ-Zuordnung. #}
+                                        <span class="badge text-bg-secondary fw-normal" title="Produktausschluss beim Partner {{ row.deliveryPartner.shortName ?? row.deliveryPartner.name }}: {{ row.partnerExcludedCodes|join('|') }} – nur lesend, Pflege unter Partner">{{ icons.icon('lock') }}</span>
+                                    {% endif %}
+                                </div>
                                 {{ form_errors(form.products) }}
-                                {% if row.partnerExcludedCodes is not empty %}
-                                    {# Nur lesend: wird beim Partner gepflegt, nicht in der PLZ-Zuordnung. #}
-                                    <div class="small text-body-secondary mt-1" title="Nur lesend – Pflege unter Partner">
-                                        {{ icons.icon('lock') }} Partner {{ row.deliveryPartner.shortName ?? row.deliveryPartner.name }}: {{ row.partnerExcludedCodes|join('|') }}
-                                    </div>
-                                {% endif %}
                             </td>
-                            <td class="small text-body-secondary" title="Wird aus dem zustellenden Partner ermittelt">{{ pz.distance(row) }}</td>
+                            <td class="text-nowrap" title="Wird aus dem zustellenden Partner ermittelt">{{ pz.distance(row) }}</td>
                             <td class="text-end text-nowrap">
                                 {{ form_start(form, {attr: {id: 'postal-zone-row-form', 'data-turbo-action': 'advance', 'data-row-form': ''}}) }}
                                     {{ form_errors(form) }}
-                                    <button class="btn btn-danger btn-sm" type="submit">Speichern</button>
-                                    <a class="btn btn-outline-secondary btn-sm" data-row-cancel data-turbo-action="advance" href="{{ path('app_postal_zone_index', listParams) }}">Abbrechen</a>
+                                    <button class="btn btn-danger btn-sm app-btn-icon" type="submit" title="Speichern (Enter)" aria-label="Speichern">{{ icons.icon('check') }}</button>
+                                    <a class="btn btn-outline-secondary btn-sm app-btn-icon" data-row-cancel data-turbo-action="advance" href="{{ path('app_postal_zone_index', listParams) }}" title="Abbrechen (Esc)" aria-label="Abbrechen">{{ icons.icon('x') }}</a>
                                 {{ form_end(form) }}
                             </td>
                         </tr>
@@ -261,9 +282,9 @@
                         {% set rowClass = ((canEdit ? 'app-row-editable' : '') ~ (mark ? ' app-row-changed' : ''))|trim %}
                         {% set rowTitle = [mark ? mark.title : null, canEdit ? 'Doppelklick zum Bearbeiten' : null]|filter(t => t)|join(' · ') %}
                         <tr{% if rowClass %} class="{{ rowClass }}"{% endif %}{% if rowTitle %} title="{{ rowTitle }}"{% endif %}>
-                            {% if bulk %}
+                            {% if bulkCol %}
                                 <td class="app-bulk-col">
-                                    <input class="form-check-input" type="checkbox" value="{{ row.id }}" data-bulk-select-target="row" data-action="bulk-select#rowChanged" aria-label="{{ row.label }} auswählen">
+                                    <input class="form-check-input" type="checkbox" value="{{ row.id }}"{% if bulk %} data-bulk-select-target="row" data-action="bulk-select#rowChanged"{% else %} disabled{% endif %} aria-label="{{ row.label }} auswählen">
                                 </td>
                             {% endif %}
                             <td class="text-nowrap"><span class="badge text-bg-secondary" title="{{ row.country.name }}">{{ row.country.code }}</span> <span class="font-monospace">{{ row.plz }}</span></td>
@@ -312,7 +333,7 @@
                 {% else %}
                     {% if status is not empty %}
                         <tr>
-                            <td colspan="{{ (canEdit ? 9 : 8) + (bulk ? 1 : 0) }}" class="text-center text-body-secondary py-4">Keine Einträge gefunden.</td>
+                            <td colspan="{{ (canEdit ? 9 : 8) + (bulkCol ? 1 : 0) }}" class="text-center text-body-secondary py-4">Keine Einträge gefunden.</td>
                         </tr>
                     {% endif %}
                 {% endfor %}

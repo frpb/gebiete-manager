@@ -12,10 +12,11 @@
                     Sichert den aktuellen Zonenbestand ({{ currentZoneCount|number_format(0, ',', '.') }} Einträge, alle Zonentypen und Länder)
                     als eigene Version: Die Einträge werden kopiert und erhalten das gewählte Datum als „gültig ab“.
                     Der aktuelle Bestand bleibt unverändert und weiter bearbeitbar.
+                    Die PLZ-Zuordnung wird danach geleert; zum Bearbeiten dort wieder „Daten holen“.
                 </p>
 
                 <form class="d-flex flex-wrap align-items-end gap-2" method="post" action="{{ path('app_zone_version_create') }}"
-                      data-turbo-confirm="Den aktuellen Zonenbestand ({{ currentZoneCount|number_format(0, ',', '.') }} Einträge) als neue Version mit dem gewählten Datum als „gültig ab“ kopieren?"
+                      data-turbo-confirm="Den aktuellen Zonenbestand ({{ currentZoneCount|number_format(0, ',', '.') }} Einträge) als neue Version mit dem gewählten Datum als „gültig ab“ kopieren? Die PLZ-Zuordnung wird danach geleert – Änderungen dort, die noch nicht mit „Daten schreiben“ in die Zonen übernommen wurden, gehen verloren."
                       data-confirm-title="Neue Version anlegen" data-confirm-button="Version anlegen" data-confirm-variant="danger">
                     <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
                     <div>
