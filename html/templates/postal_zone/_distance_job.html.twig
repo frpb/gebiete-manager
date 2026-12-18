@@ -44,14 +44,14 @@
             {% endif %}
         {% else %}
             <form class="d-flex flex-wrap align-items-center gap-2" method="post" action="{{ path('app_postal_zone_distance', listParams|default({})) }}"
-                  data-turbo-confirm="Entfernungen im Hintergrund bei der Distance-API abfragen? Du wirst informiert, sobald alle aktuell sind.">
+                  data-turbo-confirm="Entfernungen im Hintergrund abfragen (Dienst laut Dashboard → Schnittstellen)? Du wirst informiert, sobald alle aktuell sind.">
                 <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-distance') }}">
                 <div class="form-check mb-0">
                     <input class="form-check-input" type="checkbox" id="distance-refresh" name="refresh" value="1">
                     <label class="form-check-label small" for="distance-refresh" title="Auch bereits gespeicherte Strecken neu abfragen; bis dahin bleiben die alten Werte stehen">Alle neu abfragen</label>
                 </div>
                 <button class="btn btn-outline-danger btn-sm" type="submit"
-                        {%- if not distanceConfigured %} disabled title="Kein Token für die Distance-API hinterlegt (Dashboard → Schnittstellen)"{% endif %}>Entfernungen abfragen</button>
+                        {%- if not distanceConfigured %} disabled title="Kein Token für die Distance-API des OSL-Clearings hinterlegt (Dashboard → Schnittstellen) – oder dort den Geo-Service wählen"{% endif %}>Entfernungen abfragen</button>
             </form>
             {% if job and job.finishedAt %}
                 <span class="small text-body-secondary">

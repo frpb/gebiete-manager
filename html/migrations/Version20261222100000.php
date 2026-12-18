@@ -17,7 +17,7 @@ final class Version20261222100000 extends AbstractMigration
     private const CODES = [
         'AD' => 'AND', 'AL' => 'AL', 'AM' => 'AM', 'AT' => 'A', 'AZ' => 'AZ', 'BA' => 'BIH', 'BE' => 'B', 'BG' => 'BG',
         'BY' => 'BY', 'CA' => 'CDN', 'CH' => 'CH', 'CN' => 'RC', 'CY' => 'CY', 'CZ' => 'CZ', 'DE' => 'D', 'DK' => 'DK',
-        'EE' => 'EST', 'ES' => 'E', 'FI' => 'FIN', 'FO' => 'FO', 'FR' => 'F', 'GB' => 'UK', 'GE' => 'GE', 'GI' => 'GBZ',
+        'EE' => 'EST', 'ES' => 'E', 'FI' => 'FIN', 'FO' => 'FO', 'FR' => 'F', 'GB' => 'GB', 'GE' => 'GE', 'GI' => 'GBZ',
         'GR' => 'GR', 'HR' => 'HR', 'HU' => 'H', 'IE' => 'IRL', 'IL' => 'IL', 'IS' => 'IS', 'IT' => 'I', 'JP' => 'J',
         'KZ' => 'KZ', 'LI' => 'FL', 'LT' => 'LT', 'LU' => 'L', 'LV' => 'LV', 'MA' => 'MA', 'MC' => 'MC', 'MD' => 'MD',
         'ME' => 'MNE', 'MK' => 'NMK', 'MT' => 'M', 'NL' => 'NL', 'NO' => 'N', 'PL' => 'PL', 'PT' => 'P', 'RO' => 'RO',

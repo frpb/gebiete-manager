@@ -18,6 +18,15 @@ final class AppSettings
     public const DISTANCE_API_TOKEN = 'distance_api_token';
     public const DISTANCE_API_URL_DEFAULT = 'https://api.oslportal.de/distance';
 
+    /** Welcher Entfernungsdienst abgefragt wird: interner Geo-Service (Standard) oder Distance-API des OSL-Clearings. */
+    public const DISTANCE_SERVICE = 'distance_service';
+    public const DISTANCE_SERVICE_GEO = 'geo';
+    public const DISTANCE_SERVICE_OSL = 'osl';
+
+    /** Interner Geo-Service (Stack "geo", Container geo-web im Docker-Netzwerk distance-api), ohne Anmeldung. */
+    public const DISTANCE_GEO_URL = 'distance_geo_url';
+    public const DISTANCE_GEO_URL_DEFAULT = 'http://geo-web/distance';
+
     private const CIPHER = 'aes-256-gcm';
     private const PREFIX = 'enc:v1:';
 

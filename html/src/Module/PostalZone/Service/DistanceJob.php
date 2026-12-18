@@ -56,7 +56,7 @@ final class DistanceJob
             throw new \DomainException('Es läuft bereits eine Abfrage der Entfernungen.');
         }
         if (!$this->distance->isConfigured()) {
-            throw new \DomainException('Für die Distance-API ist kein Token hinterlegt (Dashboard → Schnittstellen).');
+            throw new \DomainException('Für die Distance-API des OSL-Clearings ist kein Token hinterlegt (Dashboard → Schnittstellen) – oder dort den Geo-Service wählen.');
         }
         $now = new \DateTimeImmutable();
         $status = $this->distance->status();

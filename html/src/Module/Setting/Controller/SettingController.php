@@ -12,7 +12,8 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Dashboard → Schnittstellen (nur Administratoren): Adresse und Token der Distance-API pflegen und testen.
+ * Dashboard → Schnittstellen (nur Administratoren): Entfernungsdienst wählen (interner Geo-Service oder Distance-API
+ * des OSL-Clearings), Adressen und Token pflegen und testen.
  * Der Token wird verschlüsselt gespeichert und nie wieder angezeigt; ein leeres Feld lässt ihn unverändert.
  */
 #[IsGranted('ROLE_ADMIN')]
@@ -29,15 +30,28 @@ final class SettingController extends AbstractController
         if (!$this->isCsrfTokenValid('setting-distance-api', (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
         }
+        $service = AppSettings::DISTANCE_SERVICE_OSL === $request->request->get('service') ? AppSettings::DISTANCE_SERVICE_OSL : AppSettings::DISTANCE_SERVICE_GEO;
+
+        // Geo-Service: intern, http erlaubt (z. B. http://geo-web/distance).
+        $geoUrl = trim((string) $request->request->get('geoUrl', ''));
+        if ('' !== $geoUrl && !preg_match('~^https?://[^\s/]+(/\S*)?$~i', $geoUrl)) {
+            $this->addFlash('danger', 'Die Adresse des Geo-Service muss mit http:// oder https:// beginnen.');
+
+            return $this->redirectToRoute('app_dashboard');
+        }
+        // OSL-Clearing: öffentlich, nur https.
         $url = trim((string) $request->request->get('url', ''));
         if ('' !== $url && !preg_match('~^https://[^\s/]+(/\S*)?$~i', $url)) {
             $this->addFlash('danger', 'Die Adresse der Distance-API muss mit https:// beginnen.');
 
             return $this->redirectToRoute('app_dashboard');
         }
+
+        $this->settings->set(AppSettings::DISTANCE_SERVICE, AppSettings::DISTANCE_SERVICE_GEO === $service ? null : $service);
+        $this->settings->set(AppSettings::DISTANCE_GEO_URL, '' === $geoUrl || AppSettings::DISTANCE_GEO_URL_DEFAULT === $geoUrl ? null : $geoUrl);
         $this->settings->set(AppSettings::DISTANCE_API_URL, '' === $url || AppSettings::DISTANCE_API_URL_DEFAULT === $url ? null : $url);
 
-        $changes = ['Adresse gespeichert'];
+        $changes = [AppSettings::DISTANCE_SERVICE_OSL === $service ? 'Distance-API (OSL-Clearing) aktiv' : 'Geo-Service aktiv', 'Adressen gespeichert'];
         if ($request->request->getBoolean('deleteToken')) {
             $this->settings->setSecret(AppSettings::DISTANCE_API_TOKEN, null);
             $changes[] = 'Token gelöscht';
@@ -45,12 +59,12 @@ final class SettingController extends AbstractController
             $this->settings->setSecret(AppSettings::DISTANCE_API_TOKEN, $token);
             $changes[] = 'Token gespeichert';
         }
-        $this->addFlash('success', 'Distance-API: '.implode(', ', $changes).'.');
+        $this->addFlash('success', 'Entfernungen: '.implode(', ', $changes).'.');
 
         return $this->redirectToRoute('app_dashboard');
     }
 
-    /** Eine Beispielabfrage (DE 34117 → DE 01067), um Adresse und Token zu prüfen. */
+    /** Eine Beispielabfrage (DE 34117 Kassel → DE 01067 Dresden) mit dem gewählten Dienst. */
     #[Route('/distance-api/test', name: 'app_setting_distance_api_test', methods: ['POST'])]
     public function testDistanceApi(Request $request, DistanceApiClient $client): Response
     {
@@ -58,10 +72,10 @@ final class SettingController extends AbstractController
             throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
         }
         try {
-            $answer = $client->distance('DE', '34117', 'DE', '01067');
+            $answer = $client->distance('DE', '34117', 'DE', '01067', 'Kassel', 'Dresden');
             null !== $answer['km']
-                ? $this->addFlash('success', sprintf('Distance-API erreichbar: Kassel (34117) → Dresden (01067) = %d km.', $answer['km']))
-                : $this->addFlash('warning', 'Distance-API antwortet, aber ohne Entfernung: '.$answer['error']);
+                ? $this->addFlash('success', sprintf('%s erreichbar: Kassel (34117) → Dresden (01067) = %d km.', $client->serviceLabel(), $answer['km']))
+                : $this->addFlash('warning', sprintf('%s antwortet, aber ohne Entfernung: %s', $client->serviceLabel(), $answer['error']));
         } catch (DistanceApiException $exception) {
             $this->addFlash('danger', $exception->getMessage());
         }

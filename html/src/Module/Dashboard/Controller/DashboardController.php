@@ -42,6 +42,8 @@ final class DashboardController extends AbstractController
             'zoneExports' => $canManageZoneVersions ? $zoneExports->all() : [],
             // Schnittstellen (nur Administratoren): Distance-API – Adresse und Zustand des Tokens (nie der Token selbst).
             'distanceApi' => $this->isGranted('ROLE_ADMIN') ? [
+                'service' => AppSettings::DISTANCE_SERVICE_OSL === $settings->get(AppSettings::DISTANCE_SERVICE) ? 'osl' : 'geo',
+                'geoUrl' => $settings->get(AppSettings::DISTANCE_GEO_URL, AppSettings::DISTANCE_GEO_URL_DEFAULT),
                 'url' => $settings->get(AppSettings::DISTANCE_API_URL, AppSettings::DISTANCE_API_URL_DEFAULT),
                 'token' => $settings->secretStatus(AppSettings::DISTANCE_API_TOKEN),
             ] : null,
