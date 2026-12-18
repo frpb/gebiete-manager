@@ -565,9 +565,14 @@ export default class extends Controller {
     renderPartners() {
         const query = this.hasFilterTarget ? this.filterTarget.value.trim().toLowerCase() : '';
         // Ausgewählte Partner bleiben sichtbar, auch wenn sie nicht zum Suchtext passen.
+        // Anzeige nach Kürzel sortiert (ohne Kürzel am Ende, nach Relid); die Server-Reihenfolge bestimmt nur die Farben.
         const items = this.zoneData.partners
             .filter((partner) => query === '' || this.selectedPartners.has(partner.id)
                 || `${partner.code} ${partner.name} ${partner.relId}`.toLowerCase().includes(query))
+            .slice()
+            .sort((a, b) => (!a.code - !b.code)
+                || String(a.code || '').localeCompare(String(b.code || ''), 'de', { sensitivity: 'base' })
+                || a.relId - b.relId)
             .map((partner) => {
                 const selected = this.selectedPartners.has(partner.id);
                 return `
