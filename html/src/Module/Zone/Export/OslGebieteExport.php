@@ -29,7 +29,7 @@ use Doctrine\DBAL\Connection;
  * - BALLUNGSRAUM … MAUT: Aufschläge (ssur_surcharge) nach ihrer Bezeichnung; ohne PLZ gilt ein Aufschlag für das
  *   ganze Land, mit PLZ (bzw. PLZ-Bereich) nur dort und wird dort zum Landeswert addiert (Gebiete werden an den
  *   Grenzen geteilt). Aufschläge aus derselben Version wie die Zonen. ZUSCHLAG = Summe der fünf Spalten.
- *   Dezimalkomma, 0 = kein Aufschlag.
+ *   Dezimalpunkt (z. B. 2.67), 0 = kein Aufschlag.
  *
  * Zonen kommen aus der gewählten Version; Hub-Teilnahme, Partner-Ausschlüsse und Aktiv-Status der Produkte
  * sind nicht versioniert und gelten immer im aktuellen Stand.
@@ -488,7 +488,7 @@ final class OslGebieteExport implements ZoneExportInterface
 
     /**
      * Aufschläge eines Gebietsteils je Spalte: Landeswert plus alle PLZ-Aufschläge, deren Bereich den Teil abdeckt
-     * (z. B. AT-Maut 1,82 + Maut 6991–6993 5,30 = 7,12).
+     * (z. B. AT-Maut 1.82 + Maut 6991–6993 5.30 = 7.12).
      *
      * @param array<string, float>                                    $countryWide
      * @param list<array{surcharges: array<string, float>}> $zipRanges
@@ -506,10 +506,10 @@ final class OslGebieteExport implements ZoneExportInterface
         return $countryWide;
     }
 
-    /** 20 → "20", 2.67 → "2,67", 0 → "0". */
+    /** Dezimalpunkt, ohne Tausendertrennzeichen: 20 → "20", 2.67 → "2.67", 0 → "0". */
     private static function formatNumber(float $value): string
     {
-        return rtrim(rtrim(number_format($value, 5, ',', ''), '0'), ',');
+        return rtrim(rtrim(number_format($value, 5, '.', ''), '0'), '.');
     }
 
     /**
