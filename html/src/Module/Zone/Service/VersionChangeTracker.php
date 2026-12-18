@@ -18,6 +18,7 @@ use Symfony\Contracts\Service\ResetInterface;
  *     paarweise zugeordnet; übrig bleibende Zeilen mit gleichem Schlüssel (z. B. gleicher PLZ-Bereich) gelten als
  *     "geändert" (mit altem Wert), sonst als "neu" bzw. "gelöscht".
  *   - partners: aktuelle Stammdaten gegen die eingefrorene Kopie (srel_partner_version), mit den geänderten Feldern.
+ *   - hubs / products: ebenso gegen shub_hub_version bzw. sprd_product_version (Schlüssel: Kürzel).
  *   - postalZones: nicht versioniert – jede Zeile gegen die Werte, die die Zonen der Version für ihre PLZ ergeben.
  *
  * Grundlage ist die zuletzt angelegte Version (szon_version_info), ohne Zeitpunkt die mit dem spätesten Datum.
@@ -26,7 +27,11 @@ use Symfony\Contracts\Service\ResetInterface;
  */
 final class VersionChangeTracker implements ResetInterface
 {
-    public const AREAS = ['zones', 'postalZones', 'internationalZones', 'surcharges', 'partners'];
+    public const AREAS = ['zones', 'postalZones', 'internationalZones', 'surcharges', 'partners', 'hubs', 'products'];
+
+    /** Hubs (shub_hub_version) und Produkte (sprd_product_version): Feld => Bezeichnung im Hinweis. */
+    private const HUB_FIELDS = ['name' => 'Name', 'sort' => 'Reihenfolge', 'lat' => 'Standort', 'lng' => 'Standort'];
+    private const PRODUCT_FIELDS = ['name' => 'Bezeichnung', 'sort' => 'Reihenfolge', 'active' => 'Aktiv'];
 
     private const PARTNER_FIELDS = [
         'relid' => 'Relid', 'bez' => 'Kürzel', 'name' => 'Name', 'ustid' => 'USt-ID', 'fon' => 'Telefon', 'active' => 'Aktiv',
@@ -132,6 +137,18 @@ final class VersionChangeTracker implements ResetInterface
             'surcharges' => $this->surchargeChanges($baseline['validTo']),
             'internationalZones' => $this->internationalZoneChanges($baseline['validTo']),
             'partners' => $this->partnerChanges($baseline['validTo']),
+            'hubs' => $this->masterDataChanges(
+                $baseline['validTo'],
+                'SELECT hub_code AS id, hub_name AS name, hub_sort AS sort, hub_lat AS lat, hub_lng AS lng FROM shub_hub',
+                'SELECT hve_code AS id, hve_name AS name, hve_sort AS sort, hve_lat AS lat, hve_lng AS lng FROM shub_hub_version WHERE hve_valid_to = ?',
+                self::HUB_FIELDS,
+            ),
+            'products' => $this->masterDataChanges(
+                $baseline['validTo'],
+                'SELECT prd_code AS id, prd_name AS name, prd_sort AS sort, prd_active AS active FROM sprd_product',
+                'SELECT ppv_prdcode AS id, ppv_name AS name, ppv_sort AS sort, ppv_active AS active FROM sprd_product_version WHERE ppv_valid_to = ?',
+                self::PRODUCT_FIELDS,
+            ),
             'postalZones' => $this->cached('postalZones', $baseline['validTo'], $baseline['createdAt'], fn (): array => $this->postalZoneChanges($baseline['validTo'])),
             default => throw new \InvalidArgumentException(sprintf('Unbekannter Bereich "%s".', $area)),
         };
@@ -371,6 +388,51 @@ final class VersionChangeTracker implements ResetInterface
             'label' => trim(($row['bez'] ?? '').' '.$row['name'].' (Relid '.$row['relid'].')'),
             'scope' => '',
         ], $previous));
+
+        return $this->result($validTo, $rows, $deleted);
+    }
+
+    /**
+     * Hubs bzw. Produkte: aktuelle Stammdaten gegen die eingefrorene Kopie der Version, Schlüssel ist das Kürzel.
+     * Eine Version ohne Kopie (angelegt vor der Versionierung dieser Daten) markiert nichts.
+     *
+     * @param array<string, string> $fields Feld => Bezeichnung
+     */
+    private function masterDataChanges(\DateTimeImmutable $validTo, string $currentSql, string $previousSql, array $fields): array
+    {
+        $previous = [];
+        try {
+            foreach ($this->connection->fetchAllAssociative($previousSql, [$validTo->format('Y-m-d')]) as $row) {
+                $previous[(string) $row['id']] = $row;
+            }
+        } catch (\Throwable) {
+            // Versionstabelle fehlt noch (Migration nicht gelaufen).
+        }
+        if ([] === $previous) {
+            return $this->result($validTo, [], []);
+        }
+
+        $since = 'seit Version gültig bis '.$validTo->format('d.m.Y');
+        $rows = [];
+        foreach ($this->connection->fetchAllAssociative($currentSql) as $row) {
+            $id = (string) $row['id'];
+            $old = $previous[$id] ?? null;
+            unset($previous[$id]);
+            if (null === $old) {
+                $rows[$id] = ['state' => 'new', 'title' => 'Neu '.$since, 'scope' => ''];
+                continue;
+            }
+            $changed = [];
+            foreach ($fields as $field => $label) {
+                if ((string) $row[$field] !== (string) $old[$field]) {
+                    $changed[$label] = true;
+                }
+            }
+            if ([] !== $changed) {
+                $rows[$id] = ['state' => 'changed', 'title' => 'Geändert '.$since.': '.implode(', ', array_keys($changed)), 'scope' => ''];
+            }
+        }
+        $deleted = array_values(array_map(static fn (array $row): array => ['label' => trim($row['id'].' '.($row['name'] ?? '')), 'scope' => ''], $previous));
 
         return $this->result($validTo, $rows, $deleted);
     }

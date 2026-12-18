@@ -27,7 +27,7 @@ final class MainMenuBuilder
         if (!$this->security->isGranted('ROLE_ZONE_EDIT') || null === $baseline = $this->changeTracker->baseline()) {
             return;
         }
-        $items = ['zones' => 'zones', 'postal_zones' => 'postalZones', 'international_zones' => 'internationalZones', 'surcharges' => 'surcharges', 'partners' => 'partners'];
+        $items = ['zones' => 'zones', 'postal_zones' => 'postalZones', 'international_zones' => 'internationalZones', 'surcharges' => 'surcharges', 'partners' => 'partners', 'hubs' => 'hubs', 'products' => 'products'];
         foreach ($this->changeTracker->counts() as $area => $count) {
             $item = $menu->getChild((string) array_search($area, $items, true));
             $item?->setExtra('changes', $count);

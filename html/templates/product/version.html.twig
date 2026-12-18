@@ -1,0 +1,46 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Produkte – Version gültig bis {{ currentVersion|date('d.m.Y') }}{% endblock %}
+
+{# Produkte einer gesicherten Version (sprd_product_version): so, wie sie beim Anlegen der Version waren. Nur lesen. #}
+{% block content %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Produkte</h1>
+            <p class="text-body-secondary mb-0">Stand beim Anlegen der Version; „Ausgeschlossen bei“ laut Partnerdaten der Version. Änderungen nur im aktuellen Stand.</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            {% include 'partner/_version_select.html.twig' with {versionRoute: 'app_product_index'} %}
+            <span class="badge text-bg-secondary align-self-end mb-1" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig bis {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
+        </div>
+    </div>
+
+    <div class="table-responsive" style="max-width: 46rem;">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Reihenfolge</th>
+                    <th scope="col">Produkt</th>
+                    <th scope="col">Bezeichnung</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Ausgeschlossen bei</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for product in products %}
+                    <tr class="{{ product.active ? '' : 'text-body-secondary' }}">
+                        <td>{{ product.sort ?? '–' }}</td>
+                        <td><span class="badge text-bg-dark">{{ product.code }}</span></td>
+                        <td>{{ product.name ?? '–' }}</td>
+                        <td>{% if product.active %}<span class="badge text-bg-success">aktiv</span>{% else %}<span class="badge text-bg-secondary">deaktiviert</span>{% endif %}</td>
+                        <td>{{ product.partnerCount }} Partner</td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5" class="text-center text-body-secondary py-4">Für diese Version sind keine Produktdaten gesichert.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endblock %}

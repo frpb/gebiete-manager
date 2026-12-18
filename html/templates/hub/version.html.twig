@@ -1,0 +1,46 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Hubs – Version gültig bis {{ currentVersion|date('d.m.Y') }}{% endblock %}
+
+{# Hubs einer gesicherten Version (shub_hub_version): so, wie sie beim Anlegen der Version waren. Nur lesen. #}
+{% block content %}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <div>
+            <h1 class="h3 mb-1">Hubs</h1>
+            <p class="text-body-secondary mb-0">Stand beim Anlegen der Version; Partner = Teilnahme laut Partnerdaten der Version. Änderungen nur im aktuellen Stand.</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            {% include 'partner/_version_select.html.twig' with {versionRoute: 'app_hub_index'} %}
+            <span class="badge text-bg-secondary align-self-end mb-1" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig bis {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
+        </div>
+    </div>
+
+    <div class="table-responsive" style="max-width: 50rem;">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Reihenfolge</th>
+                    <th scope="col">Kürzel</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Standort</th>
+                    <th scope="col">Partner</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for hub in hubs %}
+                    <tr>
+                        <td>{{ hub.sort }}</td>
+                        <td><span class="badge text-bg-dark">{{ hub.code }}</span></td>
+                        <td>{{ hub.name }}</td>
+                        <td class="small text-nowrap">{% if hub.lat is not null and hub.lng is not null %}{{ hub.lat|number_format(5, ',', '') }}, {{ hub.lng|number_format(5, ',', '') }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
+                        <td>{{ hub.partnerCount }}</td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5" class="text-center text-body-secondary py-4">Für diese Version sind keine Hubdaten gesichert.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endblock %}

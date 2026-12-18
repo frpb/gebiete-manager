@@ -7,6 +7,7 @@ use App\Module\Hub\Form\HubFormType;
 use App\Module\Listing\Controller\AbstractListController;
 use App\Module\Listing\ListDefinition;
 use App\Module\Partner\Entity\Partner;
+use App\Module\Zone\Service\ZoneVersionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,12 +23,30 @@ final class HubController extends AbstractListController
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly ZoneVersionService $versionService,
     ) {
     }
 
     #[Route('', name: 'app_hub_index', methods: ['GET'])]
     public function index(Request $request): Response
     {
+        // Gesicherte Version: Hubs so, wie sie beim Anlegen der Version waren (nur lesen).
+        $version = $this->versionService->resolveVersionParameter($request->query->get('version'));
+        if (null !== $version) {
+            $hubs = $this->entityManager->getConnection()->fetchAllAssociative(
+                'SELECT v.hve_code AS code, v.hve_name AS name, v.hve_sort AS sort, v.hve_lat AS lat, v.hve_lng AS lng,
+                        (SELECT COUNT(*) FROM srel_partner_version p WHERE p.pve_valid_to = v.hve_valid_to AND FIND_IN_SET(v.hve_code, p.pve_hubs)) AS partnerCount
+                 FROM shub_hub_version v WHERE v.hve_valid_to = ? ORDER BY v.hve_sort, v.hve_code',
+                [$version->format('Y-m-d')],
+            );
+
+            return $this->render('hub/version.html.twig', [
+                'hubs' => $hubs,
+                'versions' => $this->versionService->listVersions(),
+                'currentVersion' => $version,
+            ]);
+        }
+
         // Anzahl teilnehmender Partner je Hub.
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select('h AS hub')
@@ -47,6 +66,8 @@ final class HubController extends AbstractListController
 
         return $this->render('hub/index.html.twig', [
             'rows' => $rows,
+            'versions' => $this->versionService->listVersions(),
+            'currentVersion' => null,
         ]);
     }
 

@@ -1,8 +1,10 @@
-{# Auswahl der Version: aktueller Stand (bearbeitbar) oder eingefrorene Partnerdaten einer gesicherten Version (nur lesen). #}
+{# Auswahl der Version: aktueller Stand (bearbeitbar) oder eingefrorene Stammdaten einer gesicherten Version (nur lesen).
+   Für Partner, Hubs und Produkte; versionRoute = Liste, die mit ?version= aufgerufen wird. #}
+{% set versionRoute = versionRoute|default('app_partner_index') %}
 {% if versions is not empty %}
-    <form method="get" action="{{ path('app_partner_index') }}" data-turbo-action="advance" aria-label="Version wählen">
-        <label class="form-label small mb-1" for="partner-filter-version">Version</label>
-        <select class="form-select form-select-sm" id="partner-filter-version" name="version" onchange="this.form.requestSubmit()">
+    <form method="get" action="{{ path(versionRoute) }}" data-turbo-action="advance" aria-label="Version wählen">
+        <label class="form-label small mb-1" for="{{ versionRoute }}-filter-version">Version</label>
+        <select class="form-select form-select-sm" id="{{ versionRoute }}-filter-version" name="version" onchange="this.form.requestSubmit()">
             <option value="">Aktuell</option>
             {% for version in versions %}
                 {% set versionValue = version.validTo|date('Y-m-d') %}

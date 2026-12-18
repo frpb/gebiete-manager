@@ -8,8 +8,14 @@
             <h1 class="h3 mb-1">Produkte</h1>
             <p class="text-body-secondary mb-0">Produkte, die Partner ausschließen können. Der Produktausschluss wird am Partner hinterlegt.</p>
         </div>
-        <a class="btn btn-danger" href="{{ path('app_product_new', rows.params) }}">Neues Produkt</a>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            {% include 'partner/_version_select.html.twig' with {versionRoute: 'app_product_index'} %}
+            <a class="btn btn-danger" href="{{ path('app_product_new', rows.params) }}">Neues Produkt</a>
+        </div>
     </div>
+
+    {% set changes = version_changes('products') %}
+    {% include 'layout/_version_changes.html.twig' with {changes: changes} only %}
 
     <div class="table-responsive" style="max-width: 46rem;">
         <table class="table table-hover align-middle">
@@ -26,7 +32,8 @@
             <tbody>
                 {% for row in rows %}
                     {% set product = row.product %}
-                    <tr class="app-row-editable{{ product.active ? '' : ' text-body-secondary' }}" title="Doppelklick zum Bearbeiten">
+                    {% set mark = changes ? changes.rows[product.code] ?? null : null %}
+                    <tr class="app-row-editable{{ product.active ? '' : ' text-body-secondary' }}{{ mark ? ' app-row-' ~ mark.state }}" title="{{ mark ? mark.title ~ ' · ' }}Doppelklick zum Bearbeiten">
                         <td>{{ product.sortOrder }}</td>
                         <td><span class="badge text-bg-dark">{{ product.code }}</span></td>
                         <td>{{ product.name ?? '–' }}</td>

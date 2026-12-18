@@ -15,8 +15,9 @@ use Doctrine\DBAL\Connection;
  * Aufschläge (ssur_surcharge, sur_valid_to) und internationale Zonen (sizo_international_zone, izo_valid_to) sind
  * genauso versioniert und werden beim Anlegen, Löschen und Wiederherstellen einer Version mitbehandelt.
  *
- * Partner- und Produkt-Stammdaten (srel_partner_version, sprd_product_version) werden beim Anlegen eingefroren:
- * Relid, Kürzel, Name, Adressen, Hub-Teilnahme, Produktausschluss bzw. Produkt aktiv. Exporte einer Version lesen
+ * Partner-, Produkt- und Hub-Stammdaten (srel_partner_version, sprd_product_version, shub_hub_version) werden beim
+ * Anlegen eingefroren: Relid, Kürzel, Name, Adressen, Hub-Teilnahme, Produktausschluss bzw. Produkt aktiv/Reihenfolge
+ * bzw. Hub-Name/Reihenfolge/Standort. Exporte einer Version lesen
  * diese Kopie. Beim Löschen einer Version verschwindet sie mit; beim Wiederherstellen bleiben die Stammdaten unverändert
  * (sie werden außerhalb der Versionen gepflegt).
  */
@@ -63,6 +64,18 @@ final class ZoneVersionService
         return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM szon_zone WHERE zon_valid_to IS NULL');
     }
 
+    /** Version aus einem Parameter JJJJ-MM-TT (z. B. ?version=) – nur wenn es eine gesicherte Version mit diesem Datum gibt. */
+    public function resolveVersionParameter(mixed $input): ?\DateTimeImmutable
+    {
+        $input = is_string($input) ? trim($input) : '';
+        if ('' === $input) {
+            return null;
+        }
+        $version = \DateTimeImmutable::createFromFormat('!Y-m-d', $input);
+
+        return false !== $version && $version->format('Y-m-d') === $input && $this->versionExists($version) ? $version : null;
+    }
+
     public function versionExists(\DateTimeImmutable $validTo): bool
     {
         return (bool) $this->connection->fetchOne(
@@ -99,6 +112,7 @@ final class ZoneVersionService
             );
             $connection->executeStatement('DELETE FROM srel_partner_version WHERE pve_valid_to = ?', [$validTo->format('Y-m-d')]);
             $connection->executeStatement('DELETE FROM sprd_product_version WHERE ppv_valid_to = ?', [$validTo->format('Y-m-d')]);
+            $connection->executeStatement('DELETE FROM shub_hub_version WHERE hve_valid_to = ?', [$validTo->format('Y-m-d')]);
             $connection->executeStatement('DELETE FROM szon_version_info WHERE vin_valid_to = ?', [$validTo->format('Y-m-d')]);
 
             return (int) $connection->executeStatement(
@@ -186,8 +200,13 @@ final class ZoneVersionService
             [$validTo],
         );
         $connection->executeStatement(
-            'INSERT INTO sprd_product_version (ppv_valid_to, ppv_prdcode, ppv_name, ppv_active)
-             SELECT ?, prd_code, prd_name, prd_active FROM sprd_product',
+            'INSERT INTO sprd_product_version (ppv_valid_to, ppv_prdcode, ppv_name, ppv_active, ppv_sort)
+             SELECT ?, prd_code, prd_name, prd_active, prd_sort FROM sprd_product',
+            [$validTo],
+        );
+        $connection->executeStatement(
+            'INSERT INTO shub_hub_version (hve_valid_to, hve_code, hve_name, hve_sort, hve_lat, hve_lng)
+             SELECT ?, hub_code, hub_name, hub_sort, hub_lat, hub_lng FROM shub_hub',
             [$validTo],
         );
     }

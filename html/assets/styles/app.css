@@ -527,6 +527,36 @@ a.app-lock-open:hover {
 }
 .app-map-location.inactive span { border-style: dashed; border-color: #666; }
 
+/* Hub-Standort: dunkle Raute mit Kürzel daneben. */
+.app-map-hub { position: relative; }
+.app-map-hub span {
+    display: block;
+    width: 14px;
+    height: 14px;
+    margin: 2px;
+    background: #212529;
+    border: 2px solid #fff;
+    transform: rotate(45deg);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .6);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+.app-map-hub b {
+    position: absolute;
+    left: 21px;
+    top: 0;
+    padding: 0 3px;
+    font-size: 11px;
+    line-height: 18px;
+    color: #fff;
+    background: #212529;
+    border-radius: 3px;
+    white-space: nowrap;
+}
+label .app-map-hub span { width: 9px; height: 9px; margin: 0 2px; border-width: 1px; box-shadow: none; }
+html.app-map-print-mode .app-map-print-legend .app-map-hub { display: inline-block; vertical-align: middle; margin-right: 1mm; }
+html.app-map-print-mode .app-map-print-legend .app-map-hub span { width: 2.5mm; height: 2.5mm; margin: 0 .5mm; border-width: .3mm; box-shadow: none; }
+
 /* Vollbild (postal_area_map_controller.js#toggleFullscreen): Karte + Seitenleiste füllen den Bildschirm bzw.
    ohne Fullscreen-API das Browserfenster. */
 .app-map-fullscreen-exit { display: none; }

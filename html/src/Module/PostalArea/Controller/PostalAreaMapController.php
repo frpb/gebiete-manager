@@ -158,6 +158,7 @@ final class PostalAreaMapController extends AbstractController
             'assignment' => $assignment,
             'names' => $names,
             'locations' => $this->fetchLocations($version),
+            'hubs' => $this->fetchHubLocations($version),
         ]);
     }
 
@@ -183,6 +184,35 @@ final class PostalAreaMapController extends AbstractController
         }
 
         return new JsonResponse(['postalCode' => $postalCode, 'lat' => (float) $row['gpa_lat'], 'lng' => (float) $row['gpa_lng']]);
+    }
+
+    /**
+     * Hubs mit Standort als eigene Symbole; in einer Version aus deren Kopie (shub_hub_version), ohne Kopie keine.
+     *
+     * @return list<array{code: string, name: string, lat: float, lng: float, partners: int}>
+     */
+    private function fetchHubLocations(?\DateTimeImmutable $version): array
+    {
+        $rows = null === $version
+            ? $this->connection->fetchAllAssociative(
+                'SELECT h.hub_code AS code, h.hub_name AS name, h.hub_lat AS lat, h.hub_lng AS lng,
+                        (SELECT COUNT(*) FROM srel_partner_hub ph WHERE ph.rph_hubcode = h.hub_code) AS partners
+                 FROM shub_hub h WHERE h.hub_lat IS NOT NULL AND h.hub_lng IS NOT NULL ORDER BY h.hub_sort, h.hub_code',
+            )
+            : $this->connection->fetchAllAssociative(
+                'SELECT v.hve_code AS code, v.hve_name AS name, v.hve_lat AS lat, v.hve_lng AS lng,
+                        (SELECT COUNT(*) FROM srel_partner_version p WHERE p.pve_valid_to = v.hve_valid_to AND FIND_IN_SET(v.hve_code, p.pve_hubs)) AS partners
+                 FROM shub_hub_version v WHERE v.hve_valid_to = ? AND v.hve_lat IS NOT NULL AND v.hve_lng IS NOT NULL ORDER BY v.hve_sort, v.hve_code',
+                [$version->format('Y-m-d')],
+            );
+
+        return array_map(static fn (array $row): array => [
+            'code' => (string) $row['code'],
+            'name' => (string) $row['name'],
+            'lat' => (float) $row['lat'],
+            'lng' => (float) $row['lng'],
+            'partners' => (int) $row['partners'],
+        ], $rows);
     }
 
     /**

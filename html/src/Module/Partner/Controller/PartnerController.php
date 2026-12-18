@@ -32,7 +32,7 @@ final class PartnerController extends AbstractListController
     public function index(Request $request, HubRepository $hubRepository): Response
     {
         // Gesicherte Version: Partner so, wie sie beim Anlegen der Version waren (nur lesen).
-        $version = $this->resolveVersion($request);
+        $version = $this->versionService->resolveVersionParameter($request->query->get('version'));
         if (null !== $version) {
             return $this->renderVersion($version, $hubRepository);
         }
@@ -93,9 +93,15 @@ final class PartnerController extends AbstractListController
             'excluded' => array_values(array_filter(explode(',', (string) $row['pve_excluded_products']))),
         ], $rows);
 
+        // Hub-Spalten wie in der Version (shub_hub_version); ältere Versionen ohne Hub-Kopie: aktuelle Hubs.
+        $hubs = $this->entityManager->getConnection()->fetchAllAssociative(
+            'SELECT hve_code AS code, hve_name AS name FROM shub_hub_version WHERE hve_valid_to = ? ORDER BY hve_sort, hve_code',
+            [$version->format('Y-m-d')],
+        );
+
         return $this->render('partner/version.html.twig', [
             'partners' => $partners,
-            'hubs' => $hubRepository->findAllOrdered(),
+            'hubs' => [] !== $hubs ? $hubs : $hubRepository->findAllOrdered(),
             'versions' => $this->versionService->listVersions(),
             'currentVersion' => $version,
         ]);
@@ -112,18 +118,6 @@ final class PartnerController extends AbstractListController
             '' !== $place ? $place : null,
             $row['pve_'.$prefix.'_cntcode'] ?? null,
         ], static fn ($value): bool => null !== $value && '' !== $value));
-    }
-
-    /** Version aus ?version=JJJJ-MM-TT – nur wenn es eine gesicherte Zonen-Version mit diesem Datum gibt. */
-    private function resolveVersion(Request $request): ?\DateTimeImmutable
-    {
-        $input = trim((string) $request->query->get('version', ''));
-        if ('' === $input) {
-            return null;
-        }
-        $version = \DateTimeImmutable::createFromFormat('!Y-m-d', $input);
-
-        return false !== $version && $version->format('Y-m-d') === $input && $this->versionService->versionExists($version) ? $version : null;
     }
 
     /**

@@ -32,6 +32,55 @@ class Hub
     #[Assert\NotNull(message: 'Bitte eine Reihenfolge angeben.')]
     private ?int $sortOrder = 0;
 
+    /** Standort für die Karte: Breitengrad (WGS84), optional; nur zusammen mit dem Längengrad. */
+    #[ORM\Column(name: 'hub_lat', type: 'decimal', precision: 9, scale: 6, nullable: true)]
+    #[Assert\Range(min: -90, max: 90, notInRangeMessage: 'Der Breitengrad muss zwischen {{ min }} und {{ max }} liegen.')]
+    private ?string $latitude = null;
+
+    /** Standort für die Karte: Längengrad (WGS84), optional. */
+    #[ORM\Column(name: 'hub_lng', type: 'decimal', precision: 9, scale: 6, nullable: true)]
+    #[Assert\Range(min: -180, max: 180, notInRangeMessage: 'Der Längengrad muss zwischen {{ min }} und {{ max }} liegen.')]
+    private ?string $longitude = null;
+
+    public function getLatitude(): ?float
+    {
+        return null !== $this->latitude ? (float) $this->latitude : null;
+    }
+
+    public function setLatitude(?float $latitude): self
+    {
+        $this->latitude = null !== $latitude ? number_format($latitude, 6, '.', '') : null;
+
+        return $this;
+    }
+
+    public function getLongitude(): ?float
+    {
+        return null !== $this->longitude ? (float) $this->longitude : null;
+    }
+
+    public function setLongitude(?float $longitude): self
+    {
+        $this->longitude = null !== $longitude ? number_format($longitude, 6, '.', '') : null;
+
+        return $this;
+    }
+
+    public function hasLocation(): bool
+    {
+        return null !== $this->latitude && null !== $this->longitude;
+    }
+
+    #[Assert\Callback]
+    public function validateLocation(\Symfony\Component\Validator\Context\ExecutionContextInterface $context): void
+    {
+        if ((null === $this->latitude) !== (null === $this->longitude)) {
+            $context->buildViolation('Bitte Breiten- und Längengrad angeben (oder beide leer lassen).')
+                ->atPath(null === $this->latitude ? 'latitude' : 'longitude')
+                ->addViolation();
+        }
+    }
+
     public function getCode(): string
     {
         return $this->code;

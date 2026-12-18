@@ -7,6 +7,7 @@ use App\Module\Listing\ListDefinition;
 use App\Module\Partner\Entity\Partner;
 use App\Module\Product\Entity\Product;
 use App\Module\Product\Form\ProductFormType;
+use App\Module\Zone\Service\ZoneVersionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -22,12 +23,30 @@ final class ProductController extends AbstractListController
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
+        private readonly ZoneVersionService $versionService,
     ) {
     }
 
     #[Route('', name: 'app_product_index', methods: ['GET'])]
     public function index(Request $request): Response
     {
+        // Gesicherte Version: Produkte so, wie sie beim Anlegen der Version waren (nur lesen).
+        $version = $this->versionService->resolveVersionParameter($request->query->get('version'));
+        if (null !== $version) {
+            $products = $this->entityManager->getConnection()->fetchAllAssociative(
+                'SELECT v.ppv_prdcode AS code, v.ppv_name AS name, v.ppv_active AS active, v.ppv_sort AS sort,
+                        (SELECT COUNT(*) FROM srel_partner_version p WHERE p.pve_valid_to = v.ppv_valid_to AND FIND_IN_SET(v.ppv_prdcode, p.pve_excluded_products)) AS partnerCount
+                 FROM sprd_product_version v WHERE v.ppv_valid_to = ? ORDER BY v.ppv_sort, v.ppv_prdcode',
+                [$version->format('Y-m-d')],
+            );
+
+            return $this->render('product/version.html.twig', [
+                'products' => $products,
+                'versions' => $this->versionService->listVersions(),
+                'currentVersion' => $version,
+            ]);
+        }
+
         // Anzahl Partner, die das Produkt ausschließen.
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select('p AS product')
@@ -48,6 +67,8 @@ final class ProductController extends AbstractListController
 
         return $this->render('product/index.html.twig', [
             'rows' => $rows,
+            'versions' => $this->versionService->listVersions(),
+            'currentVersion' => null,
         ]);
     }
 

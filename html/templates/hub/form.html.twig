@@ -16,6 +16,11 @@
                 {{ form_row(form.code) }}
                 {{ form_row(form.name) }}
                 {{ form_row(form.sortOrder) }}
+                <div class="row g-3">
+                    <div class="col-sm-6">{{ form_row(form.latitude) }}</div>
+                    <div class="col-sm-6">{{ form_row(form.longitude) }}</div>
+                </div>
+                <div class="form-text mt-n2 mb-3">Standort für die Karte (optional), z. B. aus einer Online-Karte kopiert.</div>
 
                 <div class="d-flex gap-2 mt-4">
                     <button class="btn btn-danger" type="submit">Speichern</button>

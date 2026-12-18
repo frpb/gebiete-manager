@@ -66,6 +66,7 @@ export default class extends Controller {
         }).addTo(this.map);
         this.labels = L.layerGroup().addTo(this.map);
         this.locations = L.layerGroup().addTo(this.map);
+        this.hubs = L.layerGroup().addTo(this.map);
         this.map.on('zoomend', () => this.toggleLabels());
 
         try {
@@ -435,7 +436,13 @@ export default class extends Controller {
         const locationNote = locations > 0
             ? `<p class="mt-1 mb-0"><span class="app-map-location"><span style="background:#fff"></span></span>Partner-Standort (${locations} im Ausschnitt)</p>`
             : '';
-        this.printLegendTarget.innerHTML = `<h2>${escapeHtml(this.zoneData.label)}: ${counts.size} Partner, ${total.toLocaleString('de-DE')} PLZ im Ausschnitt</h2><ul>${items.join('')}</ul>${locationNote}`;
+        const hubs = this.map.hasLayer(this.hubs)
+            ? (this.zoneData.hubs ?? []).filter((hub) => view.contains([hub.lat, hub.lng]))
+            : [];
+        const hubNote = hubs.length > 0
+            ? `<p class="mt-1 mb-0"><span class="app-map-hub"><span></span></span>Hub: ${hubs.map((hub) => escapeHtml(`${hub.code} ${hub.name}`)).join(', ')}</p>`
+            : '';
+        this.printLegendTarget.innerHTML = `<h2>${escapeHtml(this.zoneData.label)}: ${counts.size} Partner, ${total.toLocaleString('de-DE')} PLZ im Ausschnitt</h2><ul>${items.join('')}</ul>${locationNote}${hubNote}`;
     }
 
     // --- Detailansicht einer PLZ --------------------------------------------
@@ -518,6 +525,7 @@ export default class extends Controller {
         this.renderPartners();
         this.renderLabels();
         this.renderLocations();
+        this.renderHubs();
         const assigned = Object.values(this.zoneData.assignment).filter((id) => id !== null).length;
         const total = Object.keys(this.zoneData.assignment).length;
         this.summaryTarget.textContent = `${this.zoneData.label}: ${this.zoneData.partners.length} Partner, ${assigned.toLocaleString('de-DE')} von ${total.toLocaleString('de-DE')} PLZ zugeordnet`;
@@ -639,6 +647,34 @@ export default class extends Controller {
             }
             marker.addTo(this.locations);
         });
+    }
+
+    /** Hubs mit Standort als dunkle Raute mit Kürzel (in einer Version deren Stand). */
+    renderHubs() {
+        this.hubs.clearLayers();
+        (this.zoneData.hubs ?? []).forEach((hub) => {
+            const marker = L.marker([hub.lat, hub.lng], {
+                keyboard: false,
+                riseOnHover: true,
+                zIndexOffset: 2000,
+                icon: L.divIcon({
+                    className: 'app-map-hub',
+                    html: `<span></span><b>${escapeHtml(hub.code)}</b>`,
+                    iconSize: [18, 18],
+                    iconAnchor: [9, 9],
+                }),
+            });
+            marker.bindTooltip(`<strong>${escapeHtml(hub.code)}</strong> ${escapeHtml(hub.name)}<br><span class="text-body-secondary">Hub · ${hub.partners} Partner nehmen teil</span>`, { direction: 'top', offset: [0, -10] });
+            marker.addTo(this.hubs);
+        });
+    }
+
+    toggleHubs(event) {
+        if (event.target.checked) {
+            this.hubs.addTo(this.map);
+        } else {
+            this.hubs.remove();
+        }
     }
 
     toggleLocations(event) {

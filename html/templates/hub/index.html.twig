@@ -8,16 +8,23 @@
             <h1 class="h3 mb-1">Hubs</h1>
             <p class="text-body-secondary mb-0">Hubs, an denen Partner teilnehmen. Die Teilnahme wird in der Partnerliste angehakt.</p>
         </div>
-        <a class="btn btn-danger" href="{{ path('app_hub_new', rows.params) }}">Neuer Hub</a>
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            {% include 'partner/_version_select.html.twig' with {versionRoute: 'app_hub_index'} %}
+            <a class="btn btn-danger" href="{{ path('app_hub_new', rows.params) }}">Neuer Hub</a>
+        </div>
     </div>
 
-    <div class="table-responsive" style="max-width: 46rem;">
+    {% set changes = version_changes('hubs') %}
+    {% include 'layout/_version_changes.html.twig' with {changes: changes} only %}
+
+    <div class="table-responsive" style="max-width: 56rem;">
         <table class="table table-hover align-middle">
             <thead>
                 <tr>
                     {{ listing.th(rows, 'sort', 'Reihenfolge') }}
                     {{ listing.th(rows, 'code', 'Kürzel') }}
                     {{ listing.th(rows, 'name', 'Name') }}
+                    <th scope="col">Standort</th>
                     {{ listing.th(rows, 'partners', 'Partner') }}
                     <th scope="col" class="text-end">Aktionen</th>
                 </tr>
@@ -25,10 +32,12 @@
             <tbody>
                 {% for row in rows %}
                     {% set hub = row.hub %}
-                    <tr class="app-row-editable" title="Doppelklick zum Bearbeiten">
+                    {% set mark = changes ? changes.rows[hub.code] ?? null : null %}
+                    <tr class="app-row-editable{{ mark ? ' app-row-' ~ mark.state }}" title="{{ mark ? mark.title ~ ' · ' }}Doppelklick zum Bearbeiten">
                         <td>{{ hub.sortOrder }}</td>
                         <td><span class="badge text-bg-dark">{{ hub.code }}</span></td>
                         <td>{{ hub.name }}</td>
+                        <td class="small text-nowrap">{% if hub.hasLocation %}{{ hub.latitude|number_format(5, ',', '') }}, {{ hub.longitude|number_format(5, ',', '') }}{% else %}<span class="text-body-secondary">–</span>{% endif %}</td>
                         <td>{{ row.partnerCount }}</td>
                         <td class="text-end text-nowrap">
                             <a class="btn btn-outline-secondary btn-sm visually-hidden-focusable" data-row-edit href="{{ path('app_hub_edit', {code: hub.code}|merge(rows.params)) }}">Bearbeiten</a>
@@ -42,7 +51,7 @@
                     </tr>
                 {% else %}
                     <tr>
-                        <td colspan="5" class="text-center text-body-secondary py-4">Noch keine Hubs vorhanden.</td>
+                        <td colspan="6" class="text-center text-body-secondary py-4">Noch keine Hubs vorhanden.</td>
                     </tr>
                 {% endfor %}
             </tbody>
