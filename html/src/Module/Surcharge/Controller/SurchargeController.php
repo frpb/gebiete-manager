@@ -20,6 +20,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * Aufschläge: Ansehen für alle angemeldeten Benutzer (Schloss zu),
  * Bearbeiten nach Entsperren (?mode=edit) mit ROLE_ZONE_EDIT – wie die internationalen Zonen.
+ * Suche (?q=) nach PLZ, PLZ-Bereich oder Text (Bezeichnung, Partner); Land-Filter "PARTNER" = nur Partner-Aufschläge.
  * Gesicherte Versionen (gültig bis gesetzt, angelegt mit der Zonen-Version) lassen sich über ?version=JJJJ-MM-TT
  * ansehen, aber nicht bearbeiten.
  */
@@ -27,6 +28,9 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class SurchargeController extends AbstractListController
 {
     public const EDIT_ROLE = 'ROLE_ZONE_EDIT';
+
+    /** Wert im Land-Filter für die Aufschläge je Partner (ohne Land). */
+    public const PARTNER_FILTER = 'PARTNER';
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
@@ -51,7 +55,7 @@ final class SurchargeController extends AbstractListController
         }
 
         $surcharge = $copySource?->copy() ?? (new Surcharge())
-            ->setCountryCode($this->resolveCountry($request))
+            ->setCountryCode(self::PARTNER_FILTER === $this->resolveCountry($request) ? null : $this->resolveCountry($request))
             ->setLabel($this->resolveLabel($request));
 
         $form = $this->createSurchargeForm($surcharge, $request);
@@ -147,6 +151,8 @@ final class SurchargeController extends AbstractListController
             'labels' => $this->findDistinct('label', $request),
             'currentCountry' => $this->resolveCountry($request),
             'currentLabel' => $this->resolveLabel($request),
+            'search' => $this->resolveSearch($request),
+            'partnerFilter' => self::PARTNER_FILTER,
             'listParams' => $listParams,
             'editMode' => $editMode,
             'canEdit' => $this->isGranted(self::EDIT_ROLE),
@@ -162,18 +168,25 @@ final class SurchargeController extends AbstractListController
     private function paginateSurcharges(Request $request): PaginatedList
     {
         // Standardmäßig der aktuelle Stand (gültig bis leer), sonst die gewählte gesicherte Version (nur lesen).
-        $queryBuilder = $this->entityManager->createQueryBuilder()->select('s')->from(Surcharge::class, 's');
+        $queryBuilder = $this->entityManager->createQueryBuilder()->select('s', 'p')->from(Surcharge::class, 's')->leftJoin('s.partner', 'p');
         $this->whereVersion($queryBuilder, $this->resolveVersion($request));
-        if ('' !== $country = $this->resolveCountry($request)) {
+        $country = $this->resolveCountry($request);
+        if (self::PARTNER_FILTER === $country) {
+            $queryBuilder->andWhere('s.partner IS NOT NULL');
+        } elseif ('' !== $country) {
             $queryBuilder->andWhere('s.countryCode = :country')->setParameter('country', $country);
         }
         if ('' !== $label = $this->resolveLabel($request)) {
             $queryBuilder->andWhere('s.label = :label')->setParameter('label', $label);
         }
+        if ('' !== $search = $this->resolveSearch($request)) {
+            $this->applySearch($queryBuilder, $search);
+        }
 
         return $this->paginate($queryBuilder, new ListDefinition(
             sortable: [
                 'country' => 's.countryCode',
+                'partner' => 'p.shortName',
                 'postalCode' => 's.postalCode',
                 'postalCodeTo' => 's.postalCodeTo',
                 'type' => 's.type',
@@ -192,6 +205,7 @@ final class SurchargeController extends AbstractListController
     private function filterParams(Request $request): array
     {
         return array_filter([
+            'q' => $this->resolveSearch($request),
             'country' => $this->resolveCountry($request),
             'label' => $this->resolveLabel($request),
             'version' => $this->resolveVersion($request)?->format('Y-m-d'),
@@ -203,7 +217,45 @@ final class SurchargeController extends AbstractListController
     {
         $code = strtoupper(trim((string) $request->query->get('country', '')));
 
-        return 1 === preg_match('/^[A-Z]{2}$/', $code) ? $code : '';
+        return 1 === preg_match('/^[A-Z]{2}$/', $code) || self::PARTNER_FILTER === $code ? $code : '';
+    }
+
+    private function resolveSearch(Request $request): string
+    {
+        return mb_substr(trim((string) $request->query->get('q', '')), 0, 60);
+    }
+
+    /**
+     * Suche wie in der PLZ-Zuordnung:
+     * - PLZ oder PLZ-Anfang (z. B. 341 oder 34117): Aufschläge, deren PLZ-Bereich diese PLZ berührt,
+     * - PLZ-Bereich von-bis (z. B. 33100-34999): Aufschläge, deren PLZ-Bereich sich damit überschneidet,
+     * - sonst Text: Teil der Bezeichnung oder des Partners (Kürzel, Name).
+     * Verglichen wird auf der Länge der Eingabe (341 deckt 34100 … 34199 ab).
+     */
+    private function applySearch(QueryBuilder $queryBuilder, string $search): void
+    {
+        $from = $to = null;
+        if (1 === preg_match('/^([0-9A-Z]+)\s*[-–]\s*([0-9A-Z]+)$/u', strtoupper($search), $range)) {
+            [$from, $to] = strcmp($range[1], $range[2]) <= 0 ? [$range[1], $range[2]] : [$range[2], $range[1]];
+        } elseif (1 === preg_match('/^[0-9]+$/', $search)) {
+            $from = $to = $search;
+        }
+
+        if (null === $from) {
+            $queryBuilder
+                ->andWhere('s.label LIKE :searchText OR p.shortName LIKE :searchText OR p.name LIKE :searchText')
+                ->setParameter('searchText', '%'.addcslashes($search, '%_\\').'%');
+
+            return;
+        }
+        // Überschneidung: Anfang des Aufschlags <= Ende der Suche und Ende des Aufschlags >= Anfang der Suche,
+        // jeweils auf die Länge der Sucheingabe gekürzt.
+        $queryBuilder
+            ->andWhere('s.postalCode IS NOT NULL')
+            ->andWhere(sprintf('SUBSTRING(s.postalCode, 1, %d) <= :searchTo', \strlen($to)))
+            ->andWhere(sprintf('SUBSTRING(COALESCE(s.postalCodeTo, s.postalCode), 1, %d) >= :searchFrom', \strlen($from)))
+            ->setParameter('searchFrom', $from)
+            ->setParameter('searchTo', $to);
     }
 
     private function resolveLabel(Request $request): string
@@ -216,7 +268,8 @@ final class SurchargeController extends AbstractListController
      */
     private function findDistinct(string $field, Request $request): array
     {
-        $queryBuilder = $this->entityManager->createQueryBuilder()->select('DISTINCT s.'.$field.' AS v')->from(Surcharge::class, 's')->orderBy('v');
+        $queryBuilder = $this->entityManager->createQueryBuilder()->select('DISTINCT s.'.$field.' AS v')->from(Surcharge::class, 's')
+            ->andWhere('s.'.$field.' IS NOT NULL')->orderBy('v');
         $this->whereVersion($queryBuilder, $this->resolveVersion($request));
 
         return array_column($queryBuilder->getQuery()->getScalarResult(), 'v');

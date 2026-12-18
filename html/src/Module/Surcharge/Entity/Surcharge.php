@@ -2,14 +2,16 @@
 
 namespace App\Module\Surcharge\Entity;
 
+use App\Module\Partner\Entity\Partner;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * Aufschlag je Land und PLZ bzw. PLZ-Bereich (z. B. Ballungsraum, Gebietszuschlag) oder für ein ganzes Land
- * (PLZ leer, z. B. Maut). Ein Aufschlag mit PLZ wird im Export zum Landeswert derselben Bezeichnung addiert.
+ * Aufschlag je Land und PLZ bzw. PLZ-Bereich (z. B. Ballungsraum, Gebietszuschlag), für ein ganzes Land
+ * (PLZ leer, z. B. Maut) oder für einen Partner (Land und PLZ leer: gilt in allen Gebieten, die der Partner zustellt).
+ * Im Export werden Landeswert, PLZ-Aufschläge und Partner-Aufschläge derselben Bezeichnung addiert.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'ssur_surcharge')]
@@ -24,10 +26,15 @@ class Surcharge
     #[ORM\Column(name: 'sur_id')]
     private ?int $id = null;
 
-    #[ORM\Column(name: 'sur_cntcode', length: 2)]
-    #[Assert\NotBlank(message: 'Bitte ein Land angeben.')]
+    /** Land; leer nur bei einem Partner-Aufschlag. */
+    #[ORM\Column(name: 'sur_cntcode', length: 2, nullable: true)]
     #[Assert\Regex(pattern: '/^[A-Z]{2}$/', message: 'Das Land ist ein Kürzel aus 2 Buchstaben, z. B. DE.')]
-    private string $countryCode = '';
+    private ?string $countryCode = null;
+
+    /** Zustellpartner; gesetzt = Aufschlag gilt für alle Gebiete dieses Partners (ohne Land und PLZ). */
+    #[ORM\ManyToOne(targetEntity: Partner::class)]
+    #[ORM\JoinColumn(name: 'sur_relid', referencedColumnName: 'rel_id', nullable: true)]
+    private ?Partner $partner = null;
 
     /** PLZ von; leer = Aufschlag gilt für das ganze Land. */
     #[ORM\Column(name: 'sur_plz', length: 10, nullable: true)]
@@ -66,14 +73,27 @@ class Surcharge
         return $this->id;
     }
 
-    public function getCountryCode(): string
+    public function getCountryCode(): ?string
     {
         return $this->countryCode;
     }
 
     public function setCountryCode(?string $countryCode): self
     {
-        $this->countryCode = strtoupper(trim((string) $countryCode));
+        $countryCode = strtoupper(trim((string) $countryCode));
+        $this->countryCode = '' === $countryCode ? null : $countryCode;
+
+        return $this;
+    }
+
+    public function getPartner(): ?Partner
+    {
+        return $this->partner;
+    }
+
+    public function setPartner(?Partner $partner): self
+    {
+        $this->partner = $partner;
 
         return $this;
     }
@@ -119,6 +139,22 @@ class Surcharge
     #[Assert\Callback]
     public function validateRange(ExecutionContextInterface $context): void
     {
+        // Entweder Land (mit oder ohne PLZ) oder Partner.
+        if (null !== $this->partner) {
+            if (null !== $this->countryCode) {
+                $context->buildViolation('Ein Partner-Aufschlag gilt in allen Gebieten des Partners: Land bitte leer lassen.')->atPath('countryCode')->addViolation();
+            }
+            if (null !== $this->postalCode || null !== $this->postalCodeTo) {
+                $context->buildViolation('Ein Partner-Aufschlag gilt in allen Gebieten des Partners: PLZ bitte leer lassen.')->atPath('postalCode')->addViolation();
+            }
+
+            return;
+        }
+        if (null === $this->countryCode) {
+            $context->buildViolation('Bitte ein Land oder einen Partner angeben.')->atPath('countryCode')->addViolation();
+
+            return;
+        }
         if (null === $this->postalCodeTo) {
             return;
         }
@@ -185,9 +221,13 @@ class Surcharge
         return $this;
     }
 
-    /** Kurzbezeichnung für Meldungen, z. B. "DE 51149 Ballungsraum" oder "DK Maut". */
+    /** Kurzbezeichnung für Meldungen, z. B. "DE 51149 Ballungsraum", "DK Maut" oder "Partner ABC Dienstleister". */
     public function getDisplayName(): string
     {
+        if (null !== $this->partner) {
+            return trim('Partner '.($this->partner->getShortName() ?? $this->partner->getName()).' '.$this->label);
+        }
+
         return trim(preg_replace('/\s+/', ' ', sprintf('%s %s %s', $this->countryCode, $this->getPostalRange() ?? '', $this->label)));
     }
 

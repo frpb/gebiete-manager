@@ -82,7 +82,7 @@
     {% for surcharge in info.surcharges %}
         <div>
             {{ surcharge.label }}: {{ surcharge.value|number_format(2, ',', '.') }}{{ surcharge.type == 'Prozent' ? ' %' : ' €' }}
-            <span class="text-body-secondary">{{ surcharge.zip_from ? '(PLZ ' ~ surcharge.zip_from ~ (surcharge.zip_to and surcharge.zip_to != surcharge.zip_from ? '–' ~ surcharge.zip_to) ~ ')' : '(ganzes Land)' }}</span>
+            <span class="text-body-secondary">{{ surcharge.partner ? '(Partner ' ~ surcharge.partner ~ ')' : (surcharge.zip_from ? '(PLZ ' ~ surcharge.zip_from ~ (surcharge.zip_to and surcharge.zip_to != surcharge.zip_from ? '–' ~ surcharge.zip_to) ~ ')' : '(ganzes Land)') }}</span>
         </div>
     {% else %}
         <p class="text-body-secondary mb-0">Keine.</p>

@@ -12,16 +12,22 @@
     <div class="app-surcharge-list">
     <div class="mb-4">
         <h1 class="h3 mb-1">Aufschläge</h1>
-        <p class="small fst-italic text-body-secondary mb-0">Aufschläge je Land und PLZ. Ohne PLZ gilt der Aufschlag für das ganze Land (z. B. Maut), ohne „PLZ bis“ nur für die eine PLZ. Ein Aufschlag mit PLZ wird dort zum Landeswert addiert. Beim Anlegen einer Zonen-Version werden die Aufschläge mitgesichert.</p>
+        <p class="small fst-italic text-body-secondary mb-0">Aufschläge je Land und PLZ oder je Partner. Ohne PLZ gilt der Aufschlag für das ganze Land (z. B. Maut), ohne „PLZ bis“ nur für die eine PLZ. Mit Partner (Land und PLZ leer) gilt er in allen Gebieten, die der Partner zustellt. Aufschläge gleicher Bezeichnung werden addiert. Beim Anlegen einer Zonen-Version werden die Aufschläge mitgesichert.</p>
     </div>
 
     <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
         <div class="d-flex flex-wrap align-items-end gap-2">
             <form class="d-flex flex-wrap align-items-end gap-2" method="get" action="{{ path('app_surcharge_index') }}" data-turbo-action="advance" aria-label="Aufschläge filtern">
                 <div>
+                    <label class="form-label small mb-1" for="surcharge-search">PLZ, PLZ-Bereich oder Text</label>
+                    <input class="form-control form-control-sm" type="search" id="surcharge-search" name="q" value="{{ search }}" maxlength="60"
+                           placeholder="z. B. 341, 33100-61352 oder Maut" title="PLZ-Anfang (341), Bereich von-bis (33100-61352) oder Teil von Bezeichnung bzw. Partner" autocomplete="off" style="min-width: 16rem;">
+                </div>
+                <div>
                     <label class="form-label small mb-1" for="surcharge-filter-country">Land</label>
                     <select class="form-select form-select-sm" id="surcharge-filter-country" name="country" onchange="this.form.requestSubmit()">
-                        <option value="">Alle Länder</option>
+                        <option value="">Alle</option>
+                        <option value="{{ partnerFilter }}"{{ partnerFilter == currentCountry ? ' selected' }}>Partner-Aufschläge</option>
                         {% for code in countries %}
                             <option value="{{ code }}"{{ code == currentCountry ? ' selected' }}>{{ code }}</option>
                         {% endfor %}
@@ -75,6 +81,7 @@
         <table class="table table-hover align-middle app-zone-table app-surcharge-table">
             <colgroup>
                 <col class="app-surcharge-col-country">
+                <col class="app-surcharge-col-partner">
                 <col class="app-surcharge-col-zip">
                 <col class="app-surcharge-col-zip">
                 <col class="app-surcharge-col-type">
@@ -85,6 +92,7 @@
             <thead>
                 <tr>
                     {{ listing.th(surcharges, 'country', 'Land') }}
+                    {{ listing.th(surcharges, 'partner', 'Partner') }}
                     {{ listing.th(surcharges, 'postalCode', 'PLZ von') }}
                     {{ listing.th(surcharges, 'postalCodeTo', 'PLZ bis') }}
                     {{ listing.th(surcharges, 'type', 'Art') }}
@@ -108,7 +116,10 @@
                         {% set rowTitle = [mark ? mark.title : null, editMode ? 'Doppelklick zum Bearbeiten' : null]|filter(t => t)|join(' · ') %}
                         <tr{% if rowClass %} class="{{ rowClass }}"{% endif %}{% if rowTitle %} title="{{ rowTitle }}"{% endif %}>
                             <td>{{ surcharge.countryCode }}</td>
-                            {% if surcharge.postalCode %}
+                            <td class="text-truncate"{% if surcharge.partner %} title="{{ surcharge.partner.label }}"{% endif %}>{{ surcharge.partner ? surcharge.partner.label }}</td>
+                            {% if surcharge.partner %}
+                                <td colspan="2"><span class="text-body-secondary">alle Gebiete des Partners</span></td>
+                            {% elseif surcharge.postalCode %}
                                 <td>{{ surcharge.postalCode }}</td>
                                 <td>{{ surcharge.postalCodeTo }}</td>
                             {% else %}
@@ -140,7 +151,7 @@
                 {% endfor %}
                 {% if surcharges is empty and not form %}
                     <tr>
-                        <td colspan="{{ editMode ? 7 : 6 }}" class="text-center text-body-secondary py-4">Keine Aufschläge gefunden.</td>
+                        <td colspan="{{ editMode ? 8 : 7 }}" class="text-center text-body-secondary py-4">Keine Aufschläge gefunden.</td>
                     </tr>
                 {% endif %}
             </tbody>

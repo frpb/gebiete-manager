@@ -297,8 +297,10 @@ final class VersionChangeTracker implements ResetInterface
 
     private function surchargeChanges(\DateTimeImmutable $validTo): array
     {
-        $sql = 'SELECT sur_id AS id, sur_cntcode AS country, sur_plz AS plz, sur_plz_to AS plz_to, sur_type AS type, sur_value AS value, sur_label AS label
-                FROM ssur_surcharge WHERE ';
+        // Partner-Aufschläge (sur_relid, ohne Land): Partner über sein Kürzel (sonst Name) kenntlich machen.
+        $sql = 'SELECT sur_id AS id, sur_cntcode AS country, sur_relid AS relid, COALESCE(NULLIF(p.rel_bez, \'\'), p.rel_name) AS partner,
+                       sur_plz AS plz, sur_plz_to AS plz_to, sur_type AS type, sur_value AS value, sur_label AS label
+                FROM ssur_surcharge LEFT JOIN srel_partner p ON p.rel_id = sur_relid WHERE ';
         $current = $this->connection->fetchAllAssociative($sql.'sur_valid_to IS NULL');
         $previous = $this->connection->fetchAllAssociative($sql.'sur_valid_to = ?', [$validTo->format('Y-m-d')]);
 
@@ -308,10 +310,12 @@ final class VersionChangeTracker implements ResetInterface
             $validTo,
             $current,
             $previous,
-            key: static fn (array $row): string => implode('|', [$row['country'], $row['plz'], $row['plz_to'], $row['label']]),
-            signature: static fn (array $row): string => implode('|', [$row['country'], $row['plz'], $row['plz_to'], $row['label'], $row['type'], $row['value']]),
+            key: static fn (array $row): string => implode('|', [$row['country'], $row['relid'], $row['plz'], $row['plz_to'], $row['label']]),
+            signature: static fn (array $row): string => implode('|', [$row['country'], $row['relid'], $row['plz'], $row['plz_to'], $row['label'], $row['type'], $row['value']]),
             scope: static fn (array $row): string => (string) $row['country'],
-            label: static fn (array $row): string => sprintf('%s %s %s: %s', $row['country'], null === $row['plz'] ? 'ganzes Land' : self::range($row['plz'], $row['plz_to']), $row['label'], $value($row)),
+            label: static fn (array $row): string => null !== $row['relid']
+                ? sprintf('Partner %s %s: %s', $row['partner'], $row['label'], $value($row))
+                : sprintf('%s %s %s: %s', $row['country'], null === $row['plz'] ? 'ganzes Land' : self::range($row['plz'], $row['plz_to']), $row['label'], $value($row)),
             before: $value,
         );
     }

@@ -2,8 +2,13 @@
 {% set fieldAttr = {form: 'surcharge-row-form', class: 'form-control-sm'} %}
 <tr class="table-warning app-row-form">
     <td>
-        {{ form_widget(form.countryCode, {attr: fieldAttr|merge({'aria-label': 'Land', maxlength: 2, style: 'text-transform: uppercase', autocomplete: 'off', autofocus: true})}) }}
+        {{ form_widget(form.countryCode, {attr: fieldAttr|merge({'aria-label': 'Land (leer bei Partner-Aufschlag)', maxlength: 2, style: 'text-transform: uppercase', autocomplete: 'off', autofocus: true})}) }}
         {{ form_errors(form.countryCode) }}
+    </td>
+    <td>
+        {# Partner gewählt = Aufschlag für alle Gebiete des Partners: Land und PLZ leer lassen. #}
+        {{ form_widget(form.partner, {attr: {form: 'surcharge-row-form', class: 'form-select-sm', 'aria-label': 'Partner (nur ohne Land und PLZ)', title: 'Partner-Aufschlag: gilt in allen Gebieten, die der Partner zustellt – Land und PLZ leer lassen'}}) }}
+        {{ form_errors(form.partner) }}
     </td>
     <td>
         {{ form_widget(form.postalCode, {attr: fieldAttr|merge({'aria-label': 'PLZ von (leer = ganzes Land)', placeholder: 'ganzes Land', maxlength: 10})}) }}

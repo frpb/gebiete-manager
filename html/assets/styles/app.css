@@ -686,16 +686,17 @@ html.app-map-print-mode.app-map-print-portrait .app-map-print-legend ul { column
     html.app-map-print-mode .app-map-layout { break-inside: avoid; }
 }
 
-/* Aufschläge: 6 Spalten + Aktionen. */
+/* Aufschläge: 7 Spalten + Aktionen. */
 .app-surcharge-list {
-    max-width: 60rem;
+    max-width: 72rem;
 }
 
 .app-surcharge-table {
-    min-width: 44rem;
+    min-width: 56rem;
 }
 
 .app-surcharge-table .app-surcharge-col-country { width: 5rem; }
+.app-surcharge-table .app-surcharge-col-partner { width: 13rem; }
 .app-surcharge-table .app-surcharge-col-zip { width: 7.5rem; }
 .app-surcharge-table .app-surcharge-col-type { width: 8rem; }
 .app-surcharge-table .app-surcharge-col-value { width: 7.5rem; }

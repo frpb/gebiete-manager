@@ -234,8 +234,8 @@ final class ZoneVersionService
     private function copySurcharges(Connection $connection, string $where, array $params, ?string $newValidTo): int
     {
         return (int) $connection->executeStatement(
-            'INSERT INTO ssur_surcharge (sur_cntcode, sur_plz, sur_plz_to, sur_type, sur_value, sur_label, sur_valid_to)
-             SELECT sur_cntcode, sur_plz, sur_plz_to, sur_type, sur_value, sur_label, ?
+            'INSERT INTO ssur_surcharge (sur_cntcode, sur_relid, sur_plz, sur_plz_to, sur_type, sur_value, sur_label, sur_valid_to)
+             SELECT sur_cntcode, sur_relid, sur_plz, sur_plz_to, sur_type, sur_value, sur_label, ?
              FROM ssur_surcharge WHERE '.$where,
             [$newValidTo, ...$params],
         );

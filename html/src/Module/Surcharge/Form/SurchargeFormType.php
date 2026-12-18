@@ -2,7 +2,10 @@
 
 namespace App\Module\Surcharge\Form;
 
+use App\Module\Partner\Entity\Partner;
 use App\Module\Surcharge\Entity\Surcharge;
+use Doctrine\ORM\EntityRepository;
+use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
@@ -20,7 +23,18 @@ final class SurchargeFormType extends AbstractType
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
         $builder
-            ->add('countryCode', TextType::class, ['label' => 'Land', 'empty_data' => ''])
+            // Land leer nur zusammen mit einem Partner (Prüfung in Surcharge::validateRange).
+            ->add('countryCode', TextType::class, ['label' => 'Land', 'required' => false])
+            // Partner gesetzt = Aufschlag für alle Gebiete, die der Partner zustellt (Land und PLZ leer).
+            ->add('partner', EntityType::class, [
+                'label' => 'Partner',
+                'class' => Partner::class,
+                'required' => false,
+                'placeholder' => '–',
+                'choice_label' => static fn (Partner $partner): string => $partner->getLabel(),
+                'query_builder' => static fn (EntityRepository $repository) => $repository->createQueryBuilder('p')
+                    ->orderBy('p.shortName')->addOrderBy('p.name'),
+            ])
             ->add('postalCode', TextType::class, ['label' => 'PLZ von', 'required' => false])
             ->add('postalCodeTo', TextType::class, ['label' => 'PLZ bis', 'required' => false])
             ->add('type', ChoiceType::class, [

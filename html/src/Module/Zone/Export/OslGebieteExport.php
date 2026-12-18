@@ -28,7 +28,8 @@ use Doctrine\DBAL\Connection;
  *   der vorherigen PLZ (am Anfang die der nächsten). Ist für ein Gebiet keine Entfernung gespeichert, bleibt ZONE leer.
  * - BALLUNGSRAUM … MAUT: Aufschläge (ssur_surcharge) nach ihrer Bezeichnung; ohne PLZ gilt ein Aufschlag für das
  *   ganze Land, mit PLZ (bzw. PLZ-Bereich) nur dort und wird dort zum Landeswert addiert (Gebiete werden an den
- *   Grenzen geteilt). Aufschläge aus derselben Version wie die Zonen. ZUSCHLAG = Summe der fünf Spalten.
+ *   Grenzen geteilt). Partner-Aufschläge (ohne Land und PLZ) kommen in allen Gebieten des Zustellpartners (ZUREL)
+ *   hinzu. Aufschläge aus derselben Version wie die Zonen. ZUSCHLAG = Summe der fünf Spalten.
  *   Dezimalpunkt (z. B. 2.67), 0 = kein Aufschlag.
  *
  * Zonen kommen aus der gewählten Version; Hub-Teilnahme, Partner-Ausschlüsse und Aktiv-Status der Produkte
@@ -110,7 +111,7 @@ final class OslGebieteExport implements ZoneExportInterface
             ));
         }
         $internationalZones = $this->fetchInternationalZones($validTo);
-        [$surchargesByZip, $surchargesByCountry] = $this->fetchSurcharges($validTo);
+        [$surchargesByZip, $surchargesByCountry, $surchargesByPartner] = $this->fetchSurcharges($validTo);
         [$partnerOrigins, $distances] = $this->fetchDistances();
 
         foreach ($this->fetchZones(TflowGebieteExport::ZONE_TYPE, $validTo) as $country => $areas) {
@@ -146,7 +147,11 @@ final class OslGebieteExport implements ZoneExportInterface
                             : (self::find($internationalZones[$country] ?? [], $segment)['value'] ?? ''),
                         'surcharges' => self::resolveSurcharges(
                             $surchargesByCountry[$country] ?? [],
-                            self::findAll($surchargesByZip[$country] ?? [], $segment),
+                            [
+                                ...self::findAll($surchargesByZip[$country] ?? [], $segment),
+                                // Partner-Aufschlag: gilt im ganzen Gebiet des Zustellpartners (ZUREL).
+                                ['surcharges' => $surchargesByPartner[$area['partnerId']] ?? []],
+                            ],
                         ),
                     ];
                 }
@@ -361,12 +366,14 @@ final class OslGebieteExport implements ZoneExportInterface
      * Aufschläge der Version (wie die Zonen: gültig bis leer = aktueller Stand, sonst = Datum der Version),
      * je Spalte summiert:
      * - je Land und PLZ-Bereich (PLZ von–bis, ohne "bis" nur die eine PLZ; zum Teilen der Gebiete),
-     * - je Land für Aufschläge ohne PLZ (gelten im ganzen Land).
+     * - je Land für Aufschläge ohne PLZ (gelten im ganzen Land),
+     * - je Partner-ID für Partner-Aufschläge (gelten in allen Gebieten, die der Partner zustellt).
      * Aufschläge mit einer Bezeichnung ohne eigene Spalte werden nicht ausgegeben, verkehrte Bereiche übersprungen.
      *
      * @return array{
      *     array<string, list<array{from: string, to: string, key: array{string, string}, surcharges: array<string, float>}>>,
-     *     array<string, array<string, float>>
+     *     array<string, array<string, float>>,
+     *     array<int, array<string, float>>
      * }
      */
     private function fetchSurcharges(?\DateTimeImmutable $validTo): array
@@ -374,8 +381,9 @@ final class OslGebieteExport implements ZoneExportInterface
         $columnByLabel = array_flip(self::SURCHARGE_COLUMNS);
         $byZip = [];
         $byCountry = [];
+        $byPartner = [];
         foreach ($this->connection->iterateAssociative(
-            'SELECT sur_cntcode AS country, sur_plz AS plz, sur_plz_to AS plz_to, sur_label AS label, sur_value AS value
+            'SELECT sur_cntcode AS country, sur_relid AS relid, sur_plz AS plz, sur_plz_to AS plz_to, sur_label AS label, sur_value AS value
              FROM ssur_surcharge WHERE '.(null === $validTo ? 'sur_valid_to IS NULL' : 'sur_valid_to = ?'),
             null === $validTo ? [] : [$validTo->format('Y-m-d')],
         ) as $row) {
@@ -385,6 +393,11 @@ final class OslGebieteExport implements ZoneExportInterface
             }
             $country = (string) $row['country'];
             $value = (float) $row['value'];
+            if (null !== $row['relid']) {
+                $partnerId = (int) $row['relid'];
+                $byPartner[$partnerId][$column] = ($byPartner[$partnerId][$column] ?? 0.0) + $value;
+                continue;
+            }
             $zip = (string) ($row['plz'] ?? '');
             if ('' === $zip) {
                 $byCountry[$country][$column] = ($byCountry[$country][$column] ?? 0.0) + $value;
@@ -407,7 +420,7 @@ final class OslGebieteExport implements ZoneExportInterface
             $zones[$country] = array_values($list);
         }
 
-        return [$zones, $byCountry];
+        return [$zones, $byCountry, $byPartner];
     }
 
     /**

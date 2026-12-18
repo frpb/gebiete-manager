@@ -92,7 +92,7 @@ final class PostalCodeInfo
             'oslGebiete' => $this->oslGebieteRow($postalCode, $country, $validTo),
             'zones' => $zones,
             'assignments' => $assignments,
-            'surcharges' => $this->surcharges($postalCode, $country, $validTo),
+            'surcharges' => $this->surcharges($postalCode, $country, $validTo, array_values(array_unique(array_filter(array_column($assignments, 'deliveryPartnerId'))))),
             'partners' => $partners,
         ];
     }
@@ -199,15 +199,22 @@ final class PostalCodeInfo
     }
 
     /**
-     * Aufschläge (aktueller Stand), die für die PLZ gelten: landesweite und solche mit passendem PLZ-Bereich.
+     * Aufschläge (aktueller Stand bzw. Version), die für die PLZ gelten: landesweite, solche mit passendem PLZ-Bereich
+     * und die Partner-Aufschläge der Zustellpartner dieser PLZ.
+     *
+     * @param list<int> $deliveryPartnerIds
      *
      * @return list<array<string, mixed>>
      */
-    private function surcharges(string $postalCode, string $country, ?\DateTimeImmutable $validTo): array
+    private function surcharges(string $postalCode, string $country, ?\DateTimeImmutable $validTo, array $deliveryPartnerIds = []): array
     {
+        $partnerIds = array_map('intval', $deliveryPartnerIds) ?: [0];
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT sur_label AS label, sur_type AS type, sur_value AS value, sur_plz AS zip_from, sur_plz_to AS zip_to
-             FROM ssur_surcharge WHERE sur_cntcode = ? AND '.(null === $validTo ? 'sur_valid_to IS NULL' : 'sur_valid_to = ?').' ORDER BY sur_label, sur_plz',
+            'SELECT s.sur_label AS label, s.sur_type AS type, s.sur_value AS value, s.sur_plz AS zip_from, s.sur_plz_to AS zip_to,
+                    COALESCE(NULLIF(p.rel_bez, \'\'), p.rel_name) AS partner
+             FROM ssur_surcharge s LEFT JOIN srel_partner p ON p.rel_id = s.sur_relid
+             WHERE (s.sur_cntcode = ? OR s.sur_relid IN ('.implode(',', $partnerIds).'))
+               AND '.(null === $validTo ? 's.sur_valid_to IS NULL' : 's.sur_valid_to = ?').' ORDER BY s.sur_label, s.sur_plz',
             null === $validTo ? [$country] : [$country, $validTo->format('Y-m-d')],
         );
 

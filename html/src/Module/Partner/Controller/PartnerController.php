@@ -294,6 +294,17 @@ final class PartnerController extends AbstractListController
             return $this->redirectToList('app_partner_index', $request);
         }
 
+        // Ebenso Partner-Aufschläge (auch in gesicherten Versionen).
+        $surchargeCount = (int) $this->entityManager->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM ssur_surcharge WHERE sur_relid = ?',
+            [$partner->getId()],
+        );
+        if ($surchargeCount > 0) {
+            $this->addFlash('danger', sprintf('Für den Partner %s gibt es noch %d Aufschlag/Aufschläge (auch in gesicherten Versionen); er kann nicht gelöscht werden. Er kann stattdessen deaktiviert werden.', $label, $surchargeCount));
+
+            return $this->redirectToList('app_partner_index', $request);
+        }
+
         $this->entityManager->remove($partner);
         $this->entityManager->flush();
 
