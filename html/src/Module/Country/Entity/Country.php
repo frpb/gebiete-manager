@@ -27,6 +27,11 @@ class Country
     #[Assert\Length(max: 100, maxMessage: 'Der Name darf höchstens {{ limit }} Zeichen lang sein.')]
     private string $name = '';
 
+    /** Internationales Kfz-Länderkennzeichen, z. B. D, A, CH (1–3 Buchstaben); leer = keins hinterlegt. */
+    #[ORM\Column(name: 'cnt_plate_code', length: 3, nullable: true)]
+    #[Assert\Regex(pattern: '/^[A-Z]{1,3}$/', message: 'Das Länderkennzeichen besteht aus 1 bis 3 Buchstaben, z. B. D oder CH.')]
+    private ?string $plateCode = null;
+
     /** Deaktivierte Länder stehen bei Zonen und Partnern nicht mehr zur Auswahl. */
     #[ORM\Column(name: 'cnt_active', options: ['default' => true])]
     private bool $active = true;
@@ -66,6 +71,19 @@ class Country
     public function setName(?string $name): self
     {
         $this->name = trim((string) $name);
+
+        return $this;
+    }
+
+    public function getPlateCode(): ?string
+    {
+        return $this->plateCode;
+    }
+
+    public function setPlateCode(?string $plateCode): self
+    {
+        $plateCode = strtoupper(trim((string) $plateCode));
+        $this->plateCode = '' === $plateCode ? null : $plateCode;
 
         return $this;
     }

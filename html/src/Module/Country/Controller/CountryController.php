@@ -36,6 +36,7 @@ final class CountryController extends AbstractListController
             sortable: [
                 'code' => 'c.code',
                 'name' => 'c.name',
+                'plateCode' => 'c.plateCode',
                 'active' => 'c.active',
                 'zones' => 'zoneCount',
                 'addresses' => 'addressCount',

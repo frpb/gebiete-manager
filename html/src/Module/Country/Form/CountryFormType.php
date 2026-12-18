@@ -3,6 +3,7 @@
 namespace App\Module\Country\Form;
 
 use App\Module\Country\Entity\Country;
+use App\Module\Country\VehicleCountryCode;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\CountryType;
@@ -32,6 +33,12 @@ final class CountryFormType extends AbstractType
                 'help' => 'Leer lassen, um den deutschen Standardnamen zu verwenden.',
                 'empty_data' => '',
             ])
+            ->add('plateCode', TextType::class, [
+                'label' => 'Länderkennzeichen',
+                'required' => false,
+                'help' => 'Internationales Kfz-Kennzeichen, z. B. D, A oder CH. Leer lassen, um das übliche Kennzeichen zu übernehmen.',
+                'attr' => ['maxlength' => 3, 'style' => 'text-transform: uppercase; max-width: 6rem', 'autocomplete' => 'off'],
+            ])
             ->add('active', CheckboxType::class, [
                 'label' => 'Aktiv',
                 'required' => false,
@@ -43,6 +50,10 @@ final class CountryFormType extends AbstractType
             $country = $event->getData();
             if ($country instanceof Country && '' === $country->getName() && Countries::exists($country->getCode())) {
                 $country->setName(Countries::getName($country->getCode(), 'de'));
+            }
+            // Ohne Länderkennzeichen wird das übliche Kfz-Kennzeichen übernommen (falls bekannt).
+            if ($country instanceof Country && null === $country->getPlateCode()) {
+                $country->setPlateCode(VehicleCountryCode::forIso($country->getCode()));
             }
         });
     }

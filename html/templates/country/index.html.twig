@@ -16,6 +16,7 @@
                 <tr>
                     {{ listing.th(rows, 'code', 'Code') }}
                     {{ listing.th(rows, 'name', 'Name') }}
+                    {{ listing.th(rows, 'plateCode', 'Kennzeichen') }}
                     {{ listing.th(rows, 'active', 'Status') }}
                     {{ listing.th(rows, 'zones', 'Zonen') }}
                     {{ listing.th(rows, 'addresses', 'Adressen') }}
@@ -28,6 +29,7 @@
                     <tr class="app-row-editable{{ country.active ? '' : ' text-body-secondary' }}" title="Doppelklick zum Bearbeiten">
                         <td><span class="badge {{ country.active ? 'text-bg-dark' : 'text-bg-secondary' }}">{{ country.code }}</span></td>
                         <td>{{ country.name }}</td>
+                        <td>{% if country.plateCode %}<span class="badge text-bg-light border font-monospace" title="Kfz-Länderkennzeichen">{{ country.plateCode }}</span>{% endif %}</td>
                         <td>
                             {% if country.active %}
                                 <span class="badge text-bg-success">aktiv</span>
@@ -49,7 +51,7 @@
                     </tr>
                 {% else %}
                     <tr>
-                        <td colspan="6" class="text-center text-body-secondary py-4">Noch keine Länder vorhanden.</td>
+                        <td colspan="7" class="text-center text-body-secondary py-4">Noch keine Länder vorhanden.</td>
                     </tr>
                 {% endfor %}
             </tbody>
