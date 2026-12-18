@@ -222,4 +222,12 @@
             </div>
         </section>
     {% endif %}
+
+    {# Fußzeile: Server-Versionen, nur für Administratoren (ServerInfoExtension). #}
+    {% if is_granted('ROLE_ADMIN') %}
+        {% set server = server_versions() %}
+        <footer class="small text-body-secondary mt-4 pt-2 border-top">
+            PHP {{ server.php }} · Apache {{ server.apache ?? 'unbekannt' }}
+        </footer>
+    {% endif %}
 {% endblock %}
