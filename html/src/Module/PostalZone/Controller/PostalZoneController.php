@@ -17,6 +17,8 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use App\Module\Zone\Service\VersionChangeTracker;
+use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
@@ -37,12 +39,14 @@ final class PostalZoneController extends AbstractListController
         'no-pickup-hours' => 'Ohne Laufzeit Abholung',
         'products' => 'Mit Produktausschluss',
         'edited' => 'Von Hand geändert',
+        'since-version' => 'Seit letzter Version geändert',
     ];
 
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly PostalZoneTakeover $takeover,
         private readonly PostalZoneWriter $writer,
+        private readonly VersionChangeTracker $changeTracker,
     ) {
     }
 
@@ -120,7 +124,12 @@ final class PostalZoneController extends AbstractListController
                 $lines[] = sprintf('%s: %s Zonen (vorher %s)', PostalZoneWriter::TYPES[$type], number_format($counts['created'], 0, ',', '.'), number_format($counts['deleted'], 0, ',', '.'));
                 $conflicts += count($counts['conflicts']);
             }
-            $this->addFlash('success', sprintf('Aktuelle Zonen für %s geschrieben. %s.', $country, implode('; ', $lines)));
+            // Alle Typen geschrieben: Die Werte stehen vollständig in den Zonen, die Liste wird bis zum nächsten
+            // "Daten holen" geleert. Bei einzelnen Typen bleibt sie, sonst gingen nicht geschriebene Änderungen verloren.
+            $cleared = count($result) === count(PostalZoneWriter::TYPES) ? $this->writer->clear($country) : null;
+            $this->addFlash('success', sprintf('Aktuelle Zonen für %s geschrieben. %s.%s', $country, implode('; ', $lines), null !== $cleared
+                ? sprintf(' Die PLZ-Zuordnung %s wurde geleert (%s Zeilen) – „Daten holen“ baut sie bei Bedarf neu auf.', $country, number_format($cleared, 0, ',', '.'))
+                : ' Es wurden nicht alle Zonentypen geschrieben, deshalb bleibt die PLZ-Zuordnung stehen.'));
             if ($conflicts > 0) {
                 $examples = [];
                 foreach ($result as $type => $counts) {
@@ -135,6 +144,135 @@ final class PostalZoneController extends AbstractListController
         }
 
         return $this->redirectToRoute('app_postal_zone_index', array_filter(['country' => $country]));
+    }
+
+    /**
+     * Sammeländerung: mehrere Zeilen auf einmal (angehakte Zeilen oder alle Treffer der aktuellen Suche/Filter).
+     * Leere Felder bleiben unverändert, "leeren" löscht den Wert; Produktausschluss hinzufügen, entfernen oder ersetzen.
+     * Alles in einer Transaktion; die Zeilen gelten danach als von Hand geändert.
+     */
+    #[IsGranted(self::EDIT_ROLE)]
+    #[Route('/bulk', name: 'app_postal_zone_bulk', methods: ['POST'])]
+    public function bulk(Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('postal-zone-bulk', (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
+        }
+        $back = $this->redirectToRoute('app_postal_zone_index', $this->listParams($request));
+        $connection = $this->entityManager->getConnection();
+        $input = $request->request->all('bulk');
+        $text = static fn (string $key): string => trim((string) ($input[$key] ?? ''));
+
+        // Zu ändernde Werte prüfen.
+        $set = [];
+        $summary = [];
+        $errors = [];
+        foreach (['deliveryHours' => ['pzo_delivery_hours', 'Laufzeit Zustellung'], 'pickupHours' => ['pzo_pickup_hours', 'Laufzeit Abholung']] as $key => [$column, $label]) {
+            if (!empty($input[$key.'Clear'])) {
+                [$set[$column], $summary[]] = [null, $label.' geleert'];
+            } elseif ('' !== $text($key)) {
+                if (1 !== preg_match('/^\d{1,4}$/', $text($key))) {
+                    $errors[] = $label.': bitte eine ganze Zahl in Stunden eingeben, z. B. 24.';
+                } else {
+                    [$set[$column], $summary[]] = [(int) $text($key), $label.' = '.(int) $text($key).' Std.'];
+                }
+            }
+        }
+        foreach (['deliveryPartner' => ['pzo_delivery_relid', 'Verteilergebiet Zustellung'], 'pickupPartner' => ['pzo_pickup_relid', 'Verteilergebiet Abholung']] as $key => [$column, $label]) {
+            if (!empty($input[$key.'Clear'])) {
+                [$set[$column], $summary[]] = [null, $label.' geleert'];
+            } elseif ('' !== $text($key)) {
+                $code = strtoupper($text($key));
+                $partnerId = $connection->fetchOne('SELECT rel_id FROM srel_partner WHERE rel_bez = ?', [$code]);
+                if (false === $partnerId) {
+                    $errors[] = sprintf('%s: einen Systempartner mit dem Kürzel „%s“ gibt es nicht.', $label, $code);
+                } else {
+                    [$set[$column], $summary[]] = [(int) $partnerId, $label.' = '.$code];
+                }
+            }
+        }
+        $productMode = in_array($input['productsMode'] ?? '', ['add', 'remove', 'replace'], true) ? $input['productsMode'] : 'add';
+        $codes = array_values(array_unique(array_filter(array_map(static fn (string $code): string => strtoupper(trim($code)), preg_split('/[|,;\s]+/', $text('products'))))));
+        if ([] !== $codes) {
+            $missing = array_diff($codes, array_map('strval', $connection->fetchFirstColumn('SELECT prd_code FROM sprd_product')));
+            if ([] !== $missing) {
+                $errors[] = sprintf('Produktausschluss: „%s“ gibt es nicht.', implode('“, „', $missing));
+            }
+        }
+        $replaceProducts = 'replace' === $productMode && !empty($input['productsClear']);
+        if ([] !== $codes || $replaceProducts) {
+            $summary[] = match ($productMode) {
+                'add' => 'Produktausschluss + '.implode('|', $codes),
+                'remove' => 'Produktausschluss − '.implode('|', $codes),
+                'replace' => 'Produktausschluss = '.([] === $codes ? 'keiner' : implode('|', $codes)),
+            };
+        }
+        if ([] !== $errors) {
+            $this->addFlash('danger', 'Sammeländerung nicht gespeichert. '.implode(' ', $errors));
+
+            return $back;
+        }
+        if ([] === $set && [] === $codes && !$replaceProducts) {
+            $this->addFlash('warning', 'Sammeländerung: Es wurde kein Wert eingetragen – nichts geändert.');
+
+            return $back;
+        }
+
+        // Betroffene Zeilen: alle Treffer der Suche oder die angehakten.
+        if ('1' === (string) $request->request->get('all')) {
+            $ids = array_map('intval', array_column(
+                $this->filteredQuery($request, $this->countriesWithData())->select('z.id')->getQuery()->getScalarResult(),
+                'id',
+            ));
+        } else {
+            $ids = array_values(array_unique(array_filter(array_map('intval', $request->request->all('ids')))));
+        }
+        if ([] === $ids) {
+            $this->addFlash('warning', 'Sammeländerung: Es ist keine Zeile ausgewählt.');
+
+            return $back;
+        }
+
+        $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
+        $connection->transactional(function () use ($connection, $ids, $set, $codes, $productMode, $replaceProducts, $now): void {
+            foreach (array_chunk($ids, 1000) as $chunk) {
+                $in = implode(',', $chunk);
+                $assignments = ['pzo_edited_at = ?'];
+                $params = [$now];
+                foreach ($set as $column => $value) {
+                    $assignments[] = $column.' = ?';
+                    $params[] = $value;
+                }
+                $connection->executeStatement('UPDATE spzo_postal_zone SET '.implode(', ', $assignments).' WHERE pzo_id IN ('.$in.')', $params);
+
+                // Ersetzen nur mit angegebenen Produkten oder ausdrücklich "keine" – sonst bleibt der Produktausschluss.
+                if ('replace' === $productMode && ([] !== $codes || $replaceProducts)) {
+                    $connection->executeStatement('DELETE FROM spzo_postal_zone_product WHERE pzp_pzoid IN ('.$in.')');
+                } elseif ('remove' === $productMode && [] !== $codes) {
+                    $connection->executeStatement(
+                        'DELETE FROM spzo_postal_zone_product WHERE pzp_pzoid IN ('.$in.') AND pzp_prdcode IN ('.implode(',', array_fill(0, count($codes), '?')).')',
+                        $codes,
+                    );
+                }
+                if (in_array($productMode, ['add', 'replace'], true) && [] !== $codes) {
+                    $values = [];
+                    $params = [];
+                    foreach ($chunk as $id) {
+                        foreach ($codes as $code) {
+                            $values[] = '(?, ?)';
+                            array_push($params, $id, $code);
+                        }
+                    }
+                    $connection->executeStatement('INSERT IGNORE INTO spzo_postal_zone_product (pzp_pzoid, pzp_prdcode) VALUES '.implode(', ', $values), $params);
+                }
+            }
+        });
+        // Geänderte Zeilen sind im EntityManager evtl. schon geladen: nicht mit alten Werten weiterarbeiten.
+        $this->entityManager->clear();
+
+        $this->addFlash('success', sprintf('%s %s geändert: %s.', number_format(count($ids), 0, ',', '.'), 1 === count($ids) ? 'Zeile' : 'Zeilen', implode(', ', $summary)));
+
+        return $back;
     }
 
     private function renderList(Request $request, ?FormInterface $form = null, ?int $editId = null, int $status = 200): Response
@@ -159,8 +297,9 @@ final class PostalZoneController extends AbstractListController
             'takeoverCountries' => $canEdit ? $this->takeover->availableCountries() : [],
             'writeCountries' => $canEdit ? $this->writer->availableCountries() : [],
             'writeTypes' => PostalZoneWriter::TYPES,
-            'partnerOptions' => null !== $form ? $this->partnerOptions() : [],
-            'productOptions' => null !== $form ? $this->entityManager->getRepository(Product::class)->findBy([], ['sortOrder' => 'ASC', 'code' => 'ASC']) : [],
+            // Auswahllisten für die Einzelbearbeitung und die Sammeländerung.
+            'partnerOptions' => $canEdit ? $this->partnerOptions() : [],
+            'productOptions' => $canEdit ? $this->entityManager->getRepository(Product::class)->findBy([], ['sortOrder' => 'ASC', 'code' => 'ASC']) : [],
         ], new Response(status: $status));
     }
 
@@ -170,6 +309,34 @@ final class PostalZoneController extends AbstractListController
      * @return PaginatedList<PostalZone>
      */
     private function paginateRows(Request $request, array $countries): PaginatedList
+    {
+        $queryBuilder = $this->filteredQuery($request, $countries);
+
+        $rows = $this->paginate($queryBuilder, new ListDefinition(
+            sortable: [
+                'plz' => ['c.code', 'z.plz'],
+                'ort' => ['z.ort', 'z.plz'],
+                'deliveryHours' => 'z.deliveryHours',
+                'pickupHours' => 'z.pickupHours',
+                'products' => 'productSort',
+                'deliveryPartner' => 'dp.shortName',
+                'pickupPartner' => 'pp.shortName',
+                'edited' => 'z.editedAt',
+            ],
+            defaultSort: 'plz',
+            tiebreakers: ['z.ort', 'z.id'],
+            defaultPerPage: 50,
+        ), $request, 'app_postal_zone_index', $this->filterParams($request));
+
+        return $this->preloadRows($rows);
+    }
+
+    /**
+     * Abfrage der Liste mit Suche und Filtern (Land, Anzeigen) – auch Grundlage für "alle Treffer" der Sammeländerung.
+     *
+     * @param list<array{code: string, name: string}> $countries
+     */
+    private function filteredQuery(Request $request, array $countries): QueryBuilder
     {
         $queryBuilder = $this->entityManager->createQueryBuilder()
             ->select('z', 'c', 'dp', 'pp')
@@ -200,25 +367,23 @@ final class PostalZoneController extends AbstractListController
             'no-pickup-hours' => $queryBuilder->andWhere('z.pickupHours IS NULL'),
             'products' => $queryBuilder->andWhere('z.products IS NOT EMPTY'),
             'edited' => $queryBuilder->andWhere('z.editedAt IS NOT NULL'),
+            // Werte weichen von dem ab, was die Zonen der letzten Version für die PLZ ergeben (VersionChangeTracker).
+            'since-version' => [] !== ($changedIds = array_keys($this->changeTracker->changes('postalZones')['rows'] ?? []))
+                ? $queryBuilder->andWhere('z.id IN (:changedIds)')->setParameter('changedIds', $changedIds)
+                : $queryBuilder->andWhere('1 = 0'),
             default => null,
         };
 
-        $rows = $this->paginate($queryBuilder, new ListDefinition(
-            sortable: [
-                'plz' => ['c.code', 'z.plz'],
-                'ort' => ['z.ort', 'z.plz'],
-                'deliveryHours' => 'z.deliveryHours',
-                'pickupHours' => 'z.pickupHours',
-                'products' => 'productSort',
-                'deliveryPartner' => 'dp.shortName',
-                'pickupPartner' => 'pp.shortName',
-                'edited' => 'z.editedAt',
-            ],
-            defaultSort: 'plz',
-            tiebreakers: ['z.ort', 'z.id'],
-            defaultPerPage: 50,
-        ), $request, 'app_postal_zone_index', $this->filterParams($request));
+        return $queryBuilder;
+    }
 
+    /**
+     * @param PaginatedList<PostalZone> $rows
+     *
+     * @return PaginatedList<PostalZone>
+     */
+    private function preloadRows(PaginatedList $rows): PaginatedList
+    {
         if ($rows->count() > 0) {
             // Produkte der Seite in einer Abfrage mitladen.
             $this->entityManager->createQueryBuilder()

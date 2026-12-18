@@ -1,0 +1,29 @@
+{#
+    Hinweis über einer Liste: Änderungen seit der zuletzt angelegten Version (VersionChangeTracker).
+    Parameter: changes (version_changes(...), null = nichts anzeigen), scope (optional: nur Zeilen dieser Gruppe zählen).
+#}
+{% if changes %}
+    {% set scoped = scope ?? null %}
+    {% set rows = scoped is null ? changes.rows : changes.rows|filter(r => r.scope == scoped) %}
+    {% set deleted = scoped is null ? changes.deleted : changes.deleted|filter(d => d.scope == scoped) %}
+    {% set changedCount = rows|filter(r => r.state == 'changed')|length %}
+    {% set newCount = rows|filter(r => r.state == 'new')|length %}
+    {% if changedCount + newCount + deleted|length > 0 %}
+        <div class="small mb-2 app-version-changes" role="status">
+            <span class="me-2">Seit Version gültig bis {{ changes.baseline|date('d.m.Y') }}:</span>
+            {% if changedCount %}<span class="me-2 text-nowrap"><span class="app-change-dot bg-warning"></span> {{ changedCount }} geändert</span>{% endif %}
+            {% if newCount %}<span class="me-2 text-nowrap"><span class="app-change-dot bg-success"></span> {{ newCount }} neu</span>{% endif %}
+            {% if deleted|length %}<span class="me-2 text-nowrap"><span class="app-change-dot bg-danger"></span> {{ deleted|length }} gelöscht</span>{% endif %}
+            <span class="text-body-secondary">– markiert, bis eine neue Version angelegt wird. Geänderte Zeilen zeigen den alten Wert beim Darüberfahren.</span>
+            {% if deleted|length %}
+                <details class="mt-1">
+                    <summary>Gelöschte Einträge anzeigen</summary>
+                    <ul class="mb-0 mt-1">
+                        {% for entry in deleted|slice(0, 200) %}<li>{{ entry.label }}</li>{% endfor %}
+                        {% if deleted|length > 200 %}<li class="text-body-secondary">… und {{ deleted|length - 200 }} weitere</li>{% endif %}
+                    </ul>
+                </details>
+            {% endif %}
+        </div>
+    {% endif %}
+{% endif %}

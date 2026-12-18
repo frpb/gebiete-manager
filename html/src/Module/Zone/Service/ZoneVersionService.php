@@ -99,6 +99,7 @@ final class ZoneVersionService
             );
             $connection->executeStatement('DELETE FROM srel_partner_version WHERE pve_valid_to = ?', [$validTo->format('Y-m-d')]);
             $connection->executeStatement('DELETE FROM sprd_product_version WHERE ppv_valid_to = ?', [$validTo->format('Y-m-d')]);
+            $connection->executeStatement('DELETE FROM szon_version_info WHERE vin_valid_to = ?', [$validTo->format('Y-m-d')]);
 
             return (int) $connection->executeStatement(
                 'DELETE FROM szon_zone WHERE zon_valid_to IS NOT NULL AND zon_valid_to = ?',
@@ -154,6 +155,11 @@ final class ZoneVersionService
             $this->copySurcharges($connection, 'sur_valid_to IS NULL', [], $validTo->format('Y-m-d'));
             $this->copyInternationalZones($connection, 'izo_valid_to IS NULL', [], $validTo->format('Y-m-d'));
             $this->copyMasterData($connection, $validTo->format('Y-m-d'));
+            // Zeitpunkt der Anlage: Grundlage für "geändert seit der letzten Version" (VersionChangeTracker).
+            $connection->executeStatement(
+                'REPLACE INTO szon_version_info (vin_valid_to, vin_created_at) VALUES (?, NOW())',
+                [$validTo->format('Y-m-d')],
+            );
 
             return $this->copyZones($connection, 'zon_valid_to IS NULL', [], $validTo->format('Y-m-d'));
         });

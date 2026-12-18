@@ -8,6 +8,7 @@
             {% if info.common.state is defined %}
                 <div class="text-body-secondary">{{ info.common.county ?? '' }}{{ info.common.county is defined ? ', ' }}{{ info.common.state }}</div>
             {% endif %}
+            {% if info.version %}<span class="badge text-bg-secondary mt-1">Version gültig bis {{ info.version|date('d.m.Y') }}</span>{% endif %}
         </div>
         <button type="button" class="btn btn-outline-secondary btn-sm" data-action="postal-area-map#closeDetails">Zurück</button>
     </div>
@@ -28,7 +29,7 @@
             <dt>Laufzeit Abh.</dt><dd>{{ row.LFZAB is not same as('') ? row.LFZAB ~ ' h' : '–' }}</dd>
             <dt>Produkte</dt>
             <dd>
-                {% for column in ['OEC08', 'OEC10', 'OEC12', 'OECSA'] %}
+                {% for column in info.productColumns %}
                     <span class="text-nowrap {{ row[column] == '1' ? 'text-success' : 'text-danger' }}">{{ column }} {{ yesNo[row[column]] ?? row[column] }}</span>{{ not loop.last ? ' · ' }}
                 {% endfor %}
             </dd>
@@ -50,7 +51,6 @@
         <h3 class="app-map-details-title">Partner {{ partner.code }}{% if not partner.active %} <span class="badge text-bg-secondary">inaktiv</span>{% endif %}</h3>
         <dl class="app-map-dl">
             <dt>Name</dt><dd>{{ partner.name }} <span class="text-body-secondary">(Relid {{ partner.rel_id }})</span></dd>
-            {% if partner.phone %}<dt>Telefon</dt><dd>{{ partner.phone }}</dd>{% endif %}
             {% if partner.billing %}<dt>Rechnung</dt><dd>{{ partner.billing }}</dd>{% endif %}
             {% if partner.delivery %}<dt>Lieferung</dt><dd>{{ partner.delivery }}</dd>{% endif %}
             <dt>Hubs</dt><dd>{{ partner.hubs ?: '–' }}</dd>
@@ -90,7 +90,10 @@
 
     {# PLZ-Zuordnung #}
     <h3 class="app-map-details-title">PLZ-Zuordnung</h3>
-    {% for assignment in info.assignments %}
+    {% if info.version %}
+        <p class="text-body-secondary">Die PLZ-Zuordnung ist nicht versioniert – nur im aktuellen Stand.</p>
+    {% endif %}
+    {% for assignment in info.assignments|filter(a => not info.version) %}
         <dl class="app-map-dl">
             <dt>Ort</dt><dd>{{ assignment.place }}</dd>
             <dt>Zustellung</dt><dd>{{ assignment.deliveryPartner ?? '–' }}{{ assignment.deliveryHours is not null ? ' · ' ~ assignment.deliveryHours ~ ' h' }}</dd>
@@ -99,7 +102,7 @@
             <dt>Stand</dt><dd>{{ assignment.editedAt ? 'bearbeitet ' ~ assignment.editedAt|date('d.m.Y') : (assignment.takenAt ? 'übernommen ' ~ assignment.takenAt|date('d.m.Y') : '–') }}</dd>
         </dl>
     {% else %}
-        <p class="text-body-secondary">Keine Einträge.</p>
+        {% if not info.version %}<p class="text-body-secondary">Keine Einträge.</p>{% endif %}
     {% endfor %}
 
     {# Deutsche Post #}

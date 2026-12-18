@@ -112,9 +112,71 @@ body {
     white-space: nowrap;
 }
 
+/* Änderungen seit der letzten Version: Zähler rechts am Menüpunkt, eingeklappt als Punkt an der Ecke des Symbols. */
+.app-nav-changes {
+    margin-left: auto;
+    font-size: 0.7rem;
+}
+
+.app-sidebar .nav-link {
+    position: relative;
+}
+
+.app-sidebar-collapsed .app-nav-changes {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.2rem;
+    width: 0.6rem;
+    height: 0.6rem;
+    padding: 0;
+    overflow: hidden;
+    color: transparent !important;
+}
+
+/* Zeilen, die sich seit der letzten Version geändert haben (gelb) oder neu sind (grün). */
+.table > tbody > tr.app-row-changed > * {
+    --bs-table-bg-type: rgba(var(--bs-warning-rgb), 0.16);
+}
+
+.table > tbody > tr.app-row-new > * {
+    --bs-table-bg-type: rgba(var(--bs-success-rgb), 0.14);
+}
+
+.table > tbody > tr.app-row-changed > :first-child {
+    box-shadow: inset 3px 0 0 var(--bs-warning), inset 0 0 0 9999px var(--bs-table-bg-state, var(--bs-table-bg-type, var(--bs-table-accent-bg)));
+}
+
+.table > tbody > tr.app-row-new > :first-child {
+    box-shadow: inset 3px 0 0 var(--bs-success), inset 0 0 0 9999px var(--bs-table-bg-state, var(--bs-table-bg-type, var(--bs-table-accent-bg)));
+}
+
+/* Sammeländerung PLZ-Zuordnung: schmale Häkchen-Spalte. */
+.app-bulk-col {
+    width: 2rem;
+}
+
+.app-change-dot {
+    display: inline-block;
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 0.15rem;
+    vertical-align: -0.05rem;
+}
+
 @media (max-width: 767.98px) {
     .app-shell {
         grid-template-columns: 4rem minmax(0, 1fr);
+    }
+
+    .app-nav-changes {
+        position: absolute;
+        top: 0.2rem;
+        right: 0.2rem;
+        width: 0.6rem;
+        height: 0.6rem;
+        padding: 0;
+        overflow: hidden;
+        color: transparent !important;
     }
 
     .app-sidebar .nav-link {

@@ -152,6 +152,49 @@ final class PostalZoneTakeover
     }
 
     /**
+     * Werte je Zustell-PLZ eines Landes wie bei der Übernahme – aus dem aktuellen Zonenbestand (null) oder einer
+     * gesicherten Version. Grundlage für "geändert seit der letzten Version" (VersionChangeTracker): verglichen wird
+     * je PLZ, nicht je Bereich – ein anders aufgeteilter Bereich mit gleichen Werten gilt nicht als Änderung.
+     *
+     * v: Wert (Laufzeit, Partner-ID; Produkte als sortierte Codes "A|B", leer = null);
+     * z: Zonen-IDs, aus denen der Wert stammt (engster Bereich bzw. alle Bereiche bei Produkten).
+     *
+     * @return array<string, array<string, array{v: int|string|null, z: list<int>}>> PLZ => Zonentyp => Wert
+     */
+    public function resolveValues(string $country, ?\DateTimeImmutable $validTo): array
+    {
+        $plzs = array_map('strval', $this->connection->fetchFirstColumn(
+            'SELECT DISTINCT pst_plz FROM spst_postal_code WHERE pst_cntcode = ? AND pst_plz_art LIKE ?',
+            [$country, self::DELIVERY_ART_PREFIX.'%'],
+        ));
+        usort($plzs, static fn (string $a, string $b): int => self::pad($a) <=> self::pad($b));
+
+        $sweeps = [];
+        foreach ([...array_keys(self::COLUMNS), self::TYPE_PRODUCTS] as $type) {
+            $sweeps[$type] = ['zones' => $this->loadZones($type, $country, $validTo), 'next' => 0, 'active' => []];
+        }
+
+        $result = [];
+        foreach ($plzs as $plz) {
+            $key = self::pad($plz);
+            foreach ($sweeps as $type => &$sweep) {
+                $matches = $this->advance($sweep, $key);
+                if (self::TYPE_PRODUCTS === $type) {
+                    $codes = array_values(array_unique(array_merge([], ...array_column($matches, 'products'))));
+                    sort($codes);
+                    $result[$plz][$type] = ['v' => [] === $codes ? null : implode('|', $codes), 'z' => array_column(array_filter($matches, static fn (array $m): bool => [] !== $m['products']), 'id')];
+                } else {
+                    usort($matches, static fn (array $a, array $b): int => [$b['from'], $a['to'], $a['id']] <=> [$a['from'], $b['to'], $b['id']]);
+                    $result[$plz][$type] = ['v' => $matches[0]['value'] ?? null, 'z' => isset($matches[0]) ? [$matches[0]['id']] : []];
+                }
+            }
+            unset($sweep);
+        }
+
+        return $result;
+    }
+
+    /**
      * Zonen eines Typs, Landes und einer Version, sortiert nach Anfang.
      *
      * @return list<array{id: int, from: string, to: string, value: int|string|null, products: list<string>}>

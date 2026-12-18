@@ -2,6 +2,7 @@
 
 namespace App\Module\Dashboard\Menu;
 
+use App\Module\Zone\Service\VersionChangeTracker;
 use Knp\Menu\Attribute\AsMenuBuilder;
 use Knp\Menu\FactoryInterface;
 use Knp\Menu\ItemInterface;
@@ -14,7 +15,24 @@ final class MainMenuBuilder
         #[Autowire(service: 'knp_menu.factory')]
         private readonly FactoryInterface $factory,
         private readonly Security $security,
+        private readonly VersionChangeTracker $changeTracker,
     ) {
+    }
+
+    /**
+     * Anzahl der Änderungen seit der zuletzt angelegten Version als Zähler am Menüpunkt (nur für Bearbeiter).
+     */
+    private function markChanges(ItemInterface $menu): void
+    {
+        if (!$this->security->isGranted('ROLE_ZONE_EDIT') || null === $baseline = $this->changeTracker->baseline()) {
+            return;
+        }
+        $items = ['zones' => 'zones', 'postal_zones' => 'postalZones', 'international_zones' => 'internationalZones', 'surcharges' => 'surcharges', 'partners' => 'partners'];
+        foreach ($this->changeTracker->counts() as $area => $count) {
+            $item = $menu->getChild((string) array_search($area, $items, true));
+            $item?->setExtra('changes', $count);
+            $item?->setExtra('changesTitle', sprintf('%d %s seit Version gültig bis %s', $count, 1 === $count ? 'Änderung' : 'Änderungen', $baseline['validTo']->format('d.m.Y')));
+        }
     }
 
     #[AsMenuBuilder(name: 'main')]
@@ -165,6 +183,8 @@ final class MainMenuBuilder
                 'routes' => [['pattern' => '#^app_postal_area_map#']],
             ],
         ]);
+
+        $this->markChanges($menu);
 
         return $menu;
     }

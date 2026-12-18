@@ -60,6 +60,8 @@
     </div>
 
     {% include 'layout/_flashes.html.twig' %}
+    {% set changes = currentVersion ? null : version_changes('internationalZones') %}
+    {% include 'layout/_version_changes.html.twig' with {changes: changes, scope: currentCountry ?: null} only %}
     <div class="table-responsive">
         <table class="table table-hover align-middle app-zone-table app-izone-table">
             <colgroup>
@@ -86,7 +88,10 @@
                     {% if form and formPosition == 'edit' and formAnchorId == zone.id %}
                         {% include 'international_zone/_form_row.html.twig' with {form: form, listParams: listParams} only %}
                     {% else %}
-                        <tr{% if editMode %} class="app-row-editable" title="Doppelklick zum Bearbeiten"{% endif %}>
+                        {% set mark = changes ? changes.rows[zone.id] ?? null : null %}
+                        {% set rowClass = ((editMode ? 'app-row-editable' : '') ~ (mark ? ' app-row-' ~ mark.state : ''))|trim %}
+                        {% set rowTitle = [mark ? mark.title : null, editMode ? 'Doppelklick zum Bearbeiten' : null]|filter(t => t)|join(' · ') %}
+                        <tr{% if rowClass %} class="{{ rowClass }}"{% endif %}{% if rowTitle %} title="{{ rowTitle }}"{% endif %}>
                             <td>{{ zone.countryCode }}</td>
                             <td>{{ zone.zipFrom }}</td>
                             <td>{{ zone.zipTo }}</td>

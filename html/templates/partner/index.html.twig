@@ -22,6 +22,9 @@
         </div>
     </div>
 
+    {% set changes = version_changes('partners') %}
+    {% include 'layout/_version_changes.html.twig' with {changes: changes} only %}
+
     <div class="table-responsive position-relative">
         {# app-table-compact: niedrige Zeilen (alles einzeilig, enge Zellen). #}
         <table class="table table-sm table-hover align-middle app-table-compact">
@@ -43,7 +46,8 @@
             <tbody>
                 {% for partner in partners %}
                     {% set action = partner.active ? 'deaktivieren' : 'aktivieren' %}
-                    <tr class="app-row-editable{{ partner.active ? '' : ' text-body-secondary' }}" title="Doppelklick zum Bearbeiten">
+                    {% set mark = changes ? changes.rows[partner.id] ?? null : null %}
+                    <tr class="app-row-editable{{ partner.active ? '' : ' text-body-secondary' }}{{ mark ? ' app-row-' ~ mark.state }}" title="{{ mark ? mark.title ~ ' · ' }}Doppelklick zum Bearbeiten">
                         <td>
                             <form method="post" action="{{ path('app_partner_toggle_active', {id: partner.id}|merge(partners.params)) }}"
                                   data-turbo-confirm="Möchten Sie den Partner {{ partner.label }} {{ action }}?"

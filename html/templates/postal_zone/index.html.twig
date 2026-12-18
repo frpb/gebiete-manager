@@ -50,11 +50,11 @@
 
         {# Rückweg: PLZ-Zuordnung → aktuelle Zonen (gültig bis leer), je Zonentyp ersetzt (PostalZoneWriter). #}
         <form class="card card-body d-flex flex-row flex-wrap align-items-end gap-3 mb-4" method="post" action="{{ path('app_postal_zone_write') }}"
-              data-turbo-confirm="Die aktuellen Zonen der gewählten Typen werden für das Land komplett ersetzt (gesicherte Versionen bleiben unverändert). Tipp: vorher im Dashboard eine Version anlegen. Fortfahren?"
+              data-turbo-confirm="Die aktuellen Zonen der gewählten Typen werden für das Land komplett ersetzt (gesicherte Versionen bleiben unverändert). Sind alle Typen gewählt, wird die PLZ-Zuordnung des Landes danach geleert. Tipp: vorher im Dashboard eine Version anlegen. Fortfahren?"
               data-confirm-title="In Zonen schreiben" data-confirm-button="Daten schreiben" data-confirm-variant="danger" aria-label="In Zonen schreiben">
             <div class="me-2">
                 <div class="fw-semibold">In Zonen schreiben</div>
-                <div class="small text-body-secondary">Ersetzt die aktuellen Zonen je Typ; gleiche Werte aufeinanderfolgender PLZ werden zu Bereichen.</div>
+                <div class="small text-body-secondary">Ersetzt die aktuellen Zonen je Typ; gleiche Werte aufeinanderfolgender PLZ werden zu Bereichen. Mit allen Typen wird die Liste danach geleert, bis „Daten holen“ sie neu aufbaut.</div>
             </div>
             <div>
                 <label class="form-label small mb-1" for="postal-zone-write-country">Land</label>
@@ -113,14 +113,89 @@
 
     {% include 'layout/_flashes.html.twig' %}
 
+    {% set changes = version_changes('postalZones') %}
+    {% if changes and changes.count > 0 %}
+        <div class="small mb-2 app-version-changes" role="status">
+            <span class="app-change-dot bg-warning"></span>
+            {{ changes.count|number_format(0, ',', '.') }} {{ changes.count == 1 ? 'Zeile weicht' : 'Zeilen weichen' }} von Version gültig bis {{ changes.baseline|date('d.m.Y') }} ab
+            <span class="text-body-secondary">– markiert, bis eine neue Version angelegt wird; der alte Wert steht beim Darüberfahren.</span>
+            {% if currentShow != 'since-version' %}<a href="{{ path('app_postal_zone_index', {show: 'since-version'}) }}">Nur diese anzeigen</a>{% endif %}
+        </div>
+    {% endif %}
+
     {% if status is empty %}
         <div class="alert alert-secondary">Die PLZ-Zuordnung ist noch leer.{% if canEdit %} Bitte oben „Aus Zonen übernehmen“ ausführen.{% endif %}</div>
+    {% endif %}
+
+    {# Sammeländerung (bulk_select_controller.js): nur zum Bearbeiten berechtigt und nicht während einer Einzelbearbeitung. #}
+    {% set bulk = canEdit and not form and rows.total > 0 %}
+    <div{% if bulk %} data-controller="bulk-select" data-bulk-select-total-value="{{ rows.total }}"{% endif %}>
+    {% if bulk %}
+        <div class="alert alert-warning py-2 px-3 mb-2 small d-flex flex-wrap align-items-center gap-3" data-bulk-select-target="bar" hidden>
+            <strong data-bulk-select-target="count"></strong>
+            <button type="button" class="btn btn-link btn-sm p-0" data-bulk-select-target="allButton" data-action="bulk-select#selectAll" hidden>
+                Alle {{ rows.total|number_format(0, ',', '.') }} Treffer der Suche auswählen
+            </button>
+            <button type="button" class="btn btn-link btn-sm p-0" data-action="bulk-select#clearSelection">Auswahl aufheben</button>
+        </div>
+        <form class="card card-body p-2 mb-3 small" method="post" action="{{ path('app_postal_zone_bulk', listParams) }}" data-turbo-frame="_top"
+              data-bulk-select-target="form" data-action="submit->bulk-select#prepare input->bulk-select#refreshForm change->bulk-select#refreshForm"
+              data-confirm-title="Sammeländerung" data-confirm-button="Ändern" data-confirm-variant="danger" aria-label="Ausgewählte Zeilen ändern" hidden>
+            <div class="fw-semibold mb-1">Ausgewählte Zeilen ändern <span class="fw-normal text-body-secondary">– leere Felder bleiben unverändert</span></div>
+            <div class="d-flex flex-wrap align-items-end gap-3">
+                {% for key, field in {
+                    deliveryHours: {label: 'Laufzeit Zustellung', placeholder: 'Std.', list: null},
+                    pickupHours: {label: 'Laufzeit Abholung', placeholder: 'Std.', list: null},
+                    deliveryPartner: {label: 'Verteilergebiet Zustellung', placeholder: 'Kürzel', list: 'postal-zone-partner-options'},
+                    pickupPartner: {label: 'Verteilergebiet Abholung', placeholder: 'Kürzel', list: 'postal-zone-partner-options'},
+                } %}
+                    <div>
+                        <label class="form-label mb-1" for="bulk-{{ key }}">{{ field.label }}</label>
+                        <input class="form-control form-control-sm" type="text" id="bulk-{{ key }}" name="bulk[{{ key }}]" placeholder="{{ field.placeholder }}" autocomplete="off"
+                               data-bulk-select-target="field" data-field="{{ key }}" data-label="{{ field.label }}"
+                               {% if field.list %}list="{{ field.list }}" style="text-transform: uppercase; width: 8rem"{% else %}inputmode="numeric" style="width: 6rem"{% endif %}>
+                        <div class="form-check mb-0 mt-1">
+                            <input class="form-check-input" type="checkbox" id="bulk-{{ key }}-clear" name="bulk[{{ key }}Clear]" value="1" data-bulk-select-target="clear" data-field="{{ key }}">
+                            <label class="form-check-label" for="bulk-{{ key }}-clear">leeren</label>
+                        </div>
+                    </div>
+                {% endfor %}
+                <div>
+                    <label class="form-label mb-1" for="bulk-products">Produktausschluss</label>
+                    <div class="input-group input-group-sm">
+                        <select class="form-select form-select-sm" name="bulk[productsMode]" aria-label="Art der Änderung" data-bulk-select-target="productsMode" style="max-width: 9rem">
+                            <option value="add">hinzufügen</option>
+                            <option value="remove">entfernen</option>
+                            <option value="replace">ersetzen</option>
+                        </select>
+                        <input class="form-control" type="text" id="bulk-products" name="bulk[products]" placeholder="OEC08|OEC12" autocomplete="off"
+                               list="postal-zone-product-options" style="text-transform: uppercase; width: 9rem">
+                    </div>
+                    <div class="form-check mb-0 mt-1" hidden>
+                        <input class="form-check-input" type="checkbox" id="bulk-products-clear" name="bulk[productsClear]" value="1" data-bulk-select-target="productsClear">
+                        <label class="form-check-label" for="bulk-products-clear">keiner (alle entfernen)</label>
+                    </div>
+                </div>
+                <div class="ms-auto">
+                    <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-bulk') }}">
+                    <input type="hidden" name="all" value="0" data-bulk-select-target="all">
+                    <span data-bulk-select-target="ids" hidden></span>
+                    <button class="btn btn-danger btn-sm" type="submit">Auf Auswahl anwenden</button>
+                </div>
+            </div>
+        </form>
     {% endif %}
 
     <div class="table-responsive">
         <table class="table table-hover table-sm align-middle">
             <thead>
                 <tr>
+                    {% if bulk %}
+                        <th scope="col" class="app-bulk-col">
+                            <input class="form-check-input" type="checkbox" data-bulk-select-target="pageToggle" data-action="bulk-select#togglePage"
+                                   title="Alle Zeilen dieser Seite auswählen" aria-label="Alle Zeilen dieser Seite auswählen">
+                        </th>
+                    {% endif %}
                     {{ listing.th(rows, 'plz', 'PLZ') }}
                     {{ listing.th(rows, 'ort', 'Ort') }}
                     {{ listing.th(rows, 'deliveryHours', 'Laufzeit Zustellung') }}
@@ -173,7 +248,16 @@
                             </td>
                         </tr>
                     {% else %}
-                        <tr{% if canEdit %} class="app-row-editable" title="Doppelklick zum Bearbeiten"{% endif %}>
+                        {# Werte weichen von der letzten Version ab (Vergleich je PLZ, VersionChangeTracker). #}
+                        {% set mark = changes ? changes.rows[row.id] ?? null : null %}
+                        {% set rowClass = ((canEdit ? 'app-row-editable' : '') ~ (mark ? ' app-row-changed' : ''))|trim %}
+                        {% set rowTitle = [mark ? mark.title : null, canEdit ? 'Doppelklick zum Bearbeiten' : null]|filter(t => t)|join(' · ') %}
+                        <tr{% if rowClass %} class="{{ rowClass }}"{% endif %}{% if rowTitle %} title="{{ rowTitle }}"{% endif %}>
+                            {% if bulk %}
+                                <td class="app-bulk-col">
+                                    <input class="form-check-input" type="checkbox" value="{{ row.id }}" data-bulk-select-target="row" data-action="bulk-select#rowChanged" aria-label="{{ row.label }} auswählen">
+                                </td>
+                            {% endif %}
                             <td class="text-nowrap"><span class="badge text-bg-secondary" title="{{ row.country.name }}">{{ row.country.code }}</span> <span class="font-monospace">{{ row.plz }}</span></td>
                             <td>
                                 {{ row.ort }}
@@ -219,13 +303,13 @@
                 {% else %}
                     {% if status is not empty %}
                         <tr>
-                            <td colspan="{{ canEdit ? 8 : 7 }}" class="text-center text-body-secondary py-4">Keine Einträge gefunden.</td>
+                            <td colspan="{{ (canEdit ? 8 : 7) + (bulk ? 1 : 0) }}" class="text-center text-body-secondary py-4">Keine Einträge gefunden.</td>
                         </tr>
                     {% endif %}
                 {% endfor %}
             </tbody>
         </table>
-        {% if form %}
+        {% if canEdit %}
             <datalist id="postal-zone-partner-options">
                 {% for partner in partnerOptions %}
                     <option value="{{ partner.shortName }}" label="{{ partner.name }}"></option>
@@ -237,6 +321,7 @@
                 {% endfor %}
             </datalist>
         {% endif %}
+    </div>
     </div>
     {{ listing.pager(rows) }}
     </turbo-frame>

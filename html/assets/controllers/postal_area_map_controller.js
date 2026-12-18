@@ -11,12 +11,14 @@ const POSTAL_CODE_LENGTH = 5;
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 /**
- * Eingabe wie "80331, 01000-01999, 8" in Bereiche [von, bis] zerlegen. Kürzere Zahlen sind Anfänge:
- * "8" = 80000–89999, "80-81" = 80000–81999. Liefert null bei ungültiger Eingabe.
+ * Eingabe wie "80331; 01000-01999; 8" (getrennt mit Semikolon, Komma oder Leerzeichen) in Bereiche [von, bis] zerlegen.
+ * Kürzere Zahlen sind Anfänge: "8" = 80000–89999, "80-81" = 80000–81999. Leerzeichen um den Bindestrich und
+ * Gedankenstriche (–, —) sind erlaubt: "01000 – 01999". Liefert null bei ungültiger Eingabe.
  */
 export function parseRanges(input) {
     const ranges = [];
-    for (const token of input.split(/[,;\s]+/).filter(Boolean)) {
+    const normalized = input.replace(/[\u2012-\u2015\u2212]/g, '-').replace(/\s*-\s*/g, '-');
+    for (const token of normalized.split(/[,;\s]+/).filter(Boolean)) {
         const match = token.match(/^(\d{1,5})(?:-(\d{1,5}))?$/);
         if (!match) {
             return null;
@@ -48,6 +50,7 @@ export default class extends Controller {
             return;
         }
         this.type = 'delivery';
+        this.version = '';
         this.selectedPartners = new Set();
         this.ranges = [];
         this.activePostalCode = null;
@@ -83,8 +86,19 @@ export default class extends Controller {
         this.map = null;
     }
 
+    /** Andere Version der PLZ-Bereiche (leer = aktueller Stand): Zuordnung neu laden, offene Details schließen. */
+    async switchVersion(event) {
+        this.version = event.target.value;
+        this.closeDetails();
+        await this.reloadAssignment();
+    }
+
     async switchType(event) {
         this.type = event.target.value;
+        await this.reloadAssignment();
+    }
+
+    async reloadAssignment() {
         this.setStatus('Zuordnung wird geladen …');
         try {
             await this.loadAssignment();
@@ -134,7 +148,7 @@ export default class extends Controller {
         const ranges = parseRanges(this.rangesTarget.value);
         if (ranges === null) {
             this.rangesTarget.classList.add('is-invalid');
-            this.showRangeSummary('Bitte PLZ, Bereiche (von-bis) oder Anfänge mit Komma getrennt eingeben, z. B. 80331, 01000-01999, 8.', true);
+            this.showRangeSummary('Bitte PLZ, Bereiche (von-bis) oder Anfänge mit Semikolon getrennt eingeben, z. B. 80331; 01000-01999; 8.', true);
             return;
         }
         this.rangesTarget.classList.remove('is-invalid');
@@ -439,7 +453,11 @@ export default class extends Controller {
         this.detailsRequest?.abort();
         this.detailsRequest = new AbortController();
         try {
-            const response = await fetch(this.detailsUrlValue.replace('00000', postalCode), { signal: this.detailsRequest.signal });
+            const url = new URL(this.detailsUrlValue.replace('00000', postalCode), window.location.origin);
+            if (this.version) {
+                url.searchParams.set('version', this.version);
+            }
+            const response = await fetch(url, { signal: this.detailsRequest.signal });
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}`);
             }
@@ -477,6 +495,9 @@ export default class extends Controller {
     async loadAssignment() {
         const url = new URL(this.assignmentUrlValue, window.location.origin);
         url.searchParams.set('type', this.type);
+        if (this.version) {
+            url.searchParams.set('version', this.version);
+        }
         this.zoneData = await this.fetchJson(url);
         this.partnersById = new Map(this.zoneData.partners.map((partner) => [partner.id, partner]));
     }

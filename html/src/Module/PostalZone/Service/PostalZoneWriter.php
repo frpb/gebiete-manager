@@ -91,6 +91,24 @@ final class PostalZoneWriter
     }
 
     /**
+     * PLZ-Zuordnung eines Landes leeren – nach dem Schreiben aller Zonentypen: Die Werte stehen dann in den Zonen
+     * (die Quelle für Exporte, Karte und Versionen); "Daten holen" baut die Liste bei Bedarf neu auf.
+     *
+     * @return int Anzahl der entfernten Zeilen
+     */
+    public function clear(string $country): int
+    {
+        return $this->connection->transactional(function () use ($country): int {
+            $this->connection->executeStatement(
+                'DELETE FROM spzo_postal_zone_product WHERE pzp_pzoid IN (SELECT pzo_id FROM spzo_postal_zone WHERE pzo_cntcode = ?)',
+                [$country],
+            );
+
+            return (int) $this->connection->executeStatement('DELETE FROM spzo_postal_zone WHERE pzo_cntcode = ?', [$country]);
+        });
+    }
+
+    /**
      * Alle Zeilen des Landes, sortiert nach PLZ (numerisch-gleich lang) und Ort.
      *
      * @return array<string, list<array{ort: string, values: array<string, int|string|null>}>> PLZ => Orte

@@ -11,5 +11,9 @@
         {{- icon.icon(item.getExtra('icon', 'circle')) -}}
         {# Ausgeschrieben; auf schmalen Bildschirmen nur das Symbol (Text dann nur für Screenreader, siehe app.css). #}
         <span class="app-nav-label">{{ block('label') }}</span>
+        {#- Änderungen seit der letzten Version (MainMenuBuilder::markChanges); eingeklappt nur als Punkt. -#}
+        {%- if item.getExtra('changes') -%}
+            <span class="badge rounded-pill text-bg-warning app-nav-changes" title="{{ item.getExtra('changesTitle') }}">{{ item.getExtra('changes') }}<span class="visually-hidden"> {{ item.getExtra('changesTitle') }}</span></span>
+        {%- endif -%}
     </a>
 {% endblock %}

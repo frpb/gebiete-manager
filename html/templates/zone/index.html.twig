@@ -87,6 +87,9 @@
     </div>
 
     {% include 'layout/_flashes.html.twig' %}
+    {# Änderungen seit der letzten Version – nur im aktuellen Stand, gezählt für den gewählten Zonentyp und das Land. #}
+    {% set changes = currentVersion ? null : version_changes('zones') %}
+    {% include 'layout/_version_changes.html.twig' with {changes: changes, scope: currentType and currentCountry ? currentType.id ~ '|' ~ currentCountry.code : null} only %}
     {% if overlapCount > 0 %}
         <p class="small text-warning d-flex align-items-center gap-1 mb-2 app-overlap-summary" role="status">
             {{ icons.icon('alert') }}
@@ -121,10 +124,11 @@
                         {# Nur aktuelle Versionen (gültig bis leer) sind bearbeitbar; abgeschlossene erscheinen grau. #}
                         {% if not zone.editable %}
                             <tr class="text-body-secondary app-row-closed" title="Abgeschlossene Version (gültig bis {{ zone.validTo|date('d.m.Y') }}) – nicht bearbeitbar">
-                        {% elseif editMode %}
-                            <tr class="app-row-editable" title="Doppelklick zum Bearbeiten">
                         {% else %}
-                            <tr>
+                            {% set mark = changes ? changes.rows[zone.id] ?? null : null %}
+                            {% set rowClass = ((editMode ? 'app-row-editable' : '') ~ (mark ? ' app-row-' ~ mark.state : ''))|trim %}
+                            {% set rowTitle = [mark ? mark.title : null, editMode ? 'Doppelklick zum Bearbeiten' : null]|filter(t => t)|join(' · ') %}
+                            <tr{% if rowClass %} class="{{ rowClass }}"{% endif %}{% if rowTitle %} title="{{ rowTitle }}"{% endif %}>
                         {% endif %}
                             {% set zoneOverlaps = overlaps[zone.id] ?? [] %}
                             <td>

@@ -23,7 +23,11 @@ final class PostalCodeInfo
     /**
      * @return array<string, mixed>
      */
-    public function get(string $postalCode, string $country = 'DE'): array
+    /**
+     * @param ?\DateTimeImmutable $validTo gesicherte Version (null = aktueller Stand): PLZ-Bereiche, osl_gebiete, Aufschläge
+     *                                   und Partner-Stammdaten dieser Version; die PLZ-Zuordnung ist nicht versioniert und entfällt.
+     */
+    public function get(string $postalCode, string $country = 'DE', ?\DateTimeImmutable $validTo = null): array
     {
         $area = $this->connection->fetchAssociative(
             'SELECT gpa_lat AS lat, gpa_lng AS lng, gpa_source AS source FROM sgeo_postal_area WHERE gpa_cntcode = ? AND gpa_plz = ?',
@@ -37,8 +41,8 @@ final class PostalCodeInfo
             [$country, $postalCode],
         );
 
-        $zones = $this->zones($postalCode, $country);
-        $assignments = $this->assignments($postalCode, $country);
+        $zones = $this->zones($postalCode, $country, $validTo);
+        $assignments = null === $validTo ? $this->assignments($postalCode, $country) : [];
 
         $partnerIds = [];
         foreach ($zones as $type) {
@@ -52,17 +56,44 @@ final class PostalCodeInfo
             array_push($partnerIds, ...array_filter([$assignment['deliveryPartnerId'], $assignment['pickupPartnerId']]));
         }
 
+        // Deaktivierte Produkte (aktueller Stand bzw. Stand der Version) erscheinen in der Detailansicht nicht.
+        $inactive = null === $validTo
+            ? $this->connection->fetchFirstColumn('SELECT prd_code FROM sprd_product WHERE prd_active = 0')
+            : $this->connection->fetchFirstColumn('SELECT ppv_prdcode FROM sprd_product_version WHERE ppv_valid_to = ? AND ppv_active = 0', [$validTo->format('Y-m-d')]);
+        $inactive = array_map('strval', $inactive);
+        $withoutInactive = static fn (?string $codes): ?string => null === $codes ? null
+            : (implode(', ', array_diff(array_map('trim', preg_split('/[,|]/', $codes)), $inactive, [''])) ?: null);
+        foreach ($zones as &$type) {
+            foreach ($type['ranges'] as &$range) {
+                $range['products'] = $withoutInactive($range['products']);
+            }
+            unset($range);
+        }
+        unset($type);
+        foreach ($assignments as &$assignment) {
+            $assignment['products'] = $withoutInactive($assignment['products']);
+        }
+        unset($assignment);
+        $partners = null === $validTo ? $this->partners(array_values(array_unique($partnerIds))) : $this->versionPartners(array_values(array_unique($partnerIds)), $validTo);
+        foreach ($partners as &$partner) {
+            $partner['excluded_products'] = $withoutInactive($partner['excluded_products']);
+        }
+        unset($partner);
+
         return [
             'postalCode' => $postalCode,
+            'version' => $validTo,
+            // Produkt-Spalten der osl_gebiete-Zeile, ohne deaktivierte Produkte.
+            'productColumns' => array_values(array_diff(['OEC08', 'OEC10', 'OEC12', 'OECSA'], $inactive)),
             'country' => $country,
             'area' => $area,
             'places' => $places,
             'common' => self::common($places, ['municipality', 'county', 'region', 'state']),
-            'oslGebiete' => $this->oslGebieteRow($postalCode, $country),
+            'oslGebiete' => $this->oslGebieteRow($postalCode, $country, $validTo),
             'zones' => $zones,
             'assignments' => $assignments,
-            'surcharges' => $this->surcharges($postalCode, $country),
-            'partners' => $this->partners(array_values(array_unique($partnerIds))),
+            'surcharges' => $this->surcharges($postalCode, $country, $validTo),
+            'partners' => $partners,
         ];
     }
 
@@ -71,10 +102,10 @@ final class PostalCodeInfo
      *
      * @return array<string, string>|null
      */
-    private function oslGebieteRow(string $postalCode, string $country): ?array
+    private function oslGebieteRow(string $postalCode, string $country, ?\DateTimeImmutable $validTo): ?array
     {
-        $header = $this->oslGebiete->getHeader(null);
-        foreach ($this->oslGebiete->getRows(null) as $row) {
+        $header = $this->oslGebiete->getHeader($validTo);
+        foreach ($this->oslGebiete->getRows($validTo) as $row) {
             if ($row[0] === $country && self::contains((string) $row[1], (string) $row[2], $postalCode)) {
                 return array_combine($header, array_map('strval', $row));
             }
@@ -88,19 +119,21 @@ final class PostalCodeInfo
      *
      * @return list<array{type: string, code: string, ranges: list<array<string, mixed>>}>
      */
-    private function zones(string $postalCode, string $country): array
+    private function zones(string $postalCode, string $country, ?\DateTimeImmutable $validTo): array
     {
         $rows = $this->connection->fetchAllAssociative(
             "SELECT z.zon_zonid AS id, t.zty_ztyid AS type, t.zty_code AS code, z.zon_zip_from AS zip_from, z.zon_zip_to AS zip_to,
-                    z.zon_value AS value, z.zon_valid_from AS valid_from, z.zon_relid AS partner_id, p.rel_relid AS rel_id, p.rel_bez AS partner_code,
-                    p.rel_name AS partner_name,
+                    z.zon_value AS value, z.zon_valid_from AS valid_from, z.zon_relid AS partner_id,
+                    COALESCE(pv.pve_relid, p.rel_relid) AS rel_id, CASE WHEN pv.pve_id IS NULL THEN p.rel_bez ELSE pv.pve_bez END AS partner_code,
+                    COALESCE(pv.pve_name, p.rel_name) AS partner_name,
                     (SELECT GROUP_CONCAT(zzp_prdcode ORDER BY zzp_prdcode SEPARATOR ', ') FROM szon_zone_product WHERE zzp_zonid = z.zon_zonid) AS products
              FROM szon_zone z
              JOIN szon_zone_type t ON t.zty_ztyid = z.zon_ztyid
              LEFT JOIN srel_partner p ON p.rel_id = z.zon_relid
-             WHERE z.zon_cntcode = ? AND z.zon_valid_to IS NULL AND z.zon_zip_from <= ? AND COALESCE(NULLIF(z.zon_zip_to, ''), z.zon_zip_from) >= ?
+             LEFT JOIN srel_partner_version pv ON pv.pve_rel_id = z.zon_relid AND pv.pve_valid_to = z.zon_valid_to
+             WHERE z.zon_cntcode = ? AND z.zon_valid_to <=> ? AND z.zon_zip_from <= ? AND COALESCE(NULLIF(z.zon_zip_to, ''), z.zon_zip_from) >= ?
              ORDER BY t.zty_ztyid, z.zon_zip_from, z.zon_zip_to",
-            [$country, $postalCode, $postalCode],
+            [$country, $validTo?->format('Y-m-d'), $postalCode, $postalCode],
         );
 
         $types = [];
@@ -170,12 +203,12 @@ final class PostalCodeInfo
      *
      * @return list<array<string, mixed>>
      */
-    private function surcharges(string $postalCode, string $country): array
+    private function surcharges(string $postalCode, string $country, ?\DateTimeImmutable $validTo): array
     {
         $rows = $this->connection->fetchAllAssociative(
             'SELECT sur_label AS label, sur_type AS type, sur_value AS value, sur_plz AS zip_from, sur_plz_to AS zip_to
-             FROM ssur_surcharge WHERE sur_cntcode = ? AND sur_valid_to IS NULL ORDER BY sur_label, sur_plz',
-            [$country],
+             FROM ssur_surcharge WHERE sur_cntcode = ? AND '.(null === $validTo ? 'sur_valid_to IS NULL' : 'sur_valid_to = ?').' ORDER BY sur_label, sur_plz',
+            null === $validTo ? [$country] : [$country, $validTo->format('Y-m-d')],
         );
 
         return array_values(array_filter($rows, static fn (array $row): bool => null === $row['zip_from']
@@ -207,6 +240,31 @@ final class PostalCodeInfo
              LEFT JOIN sadr_address d ON d.adr_adrid = p.rel_delivery_adrid
              WHERE p.rel_id IN ($placeholders) ORDER BY p.rel_relid",
             $ids,
+        );
+    }
+
+    /**
+     * Partner-Stammdaten aus der eingefrorenen Kopie einer Version (srel_partner_version), gleiche Felder wie partners().
+     *
+     * @param list<int> $ids
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function versionPartners(array $ids, \DateTimeImmutable $validTo): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+        $placeholders = implode(',', array_fill(0, \count($ids), '?'));
+
+        return $this->connection->fetchAllAssociative(
+            "SELECT pve_rel_id AS id, pve_relid AS rel_id, pve_bez AS code, pve_name AS name, pve_fon AS phone, pve_active AS active,
+                    CONCAT_WS(', ', NULLIF(pve_billing_name, ''), NULLIF(pve_billing_street, ''), NULLIF(CONCAT_WS(' ', NULLIF(pve_billing_postcode, ''), NULLIF(pve_billing_location, '')), ''), NULLIF(pve_billing_cntcode, '')) AS billing,
+                    CONCAT_WS(', ', NULLIF(pve_delivery_name, ''), NULLIF(pve_delivery_street, ''), NULLIF(CONCAT_WS(' ', NULLIF(pve_delivery_postcode, ''), NULLIF(pve_delivery_location, '')), ''), NULLIF(pve_delivery_cntcode, '')) AS delivery,
+                    REPLACE(pve_hubs, ',', ', ') AS hubs, REPLACE(pve_excluded_products, ',', ', ') AS excluded_products
+             FROM srel_partner_version
+             WHERE pve_valid_to = ? AND pve_rel_id IN ($placeholders) ORDER BY pve_relid",
+            [$validTo->format('Y-m-d'), ...$ids],
         );
     }
 

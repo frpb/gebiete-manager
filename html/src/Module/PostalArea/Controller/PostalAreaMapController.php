@@ -5,6 +5,7 @@ namespace App\Module\PostalArea\Controller;
 use App\Module\PostalArea\Service\PostalCodeInfo;
 use App\Module\Zone\Export\TflowGebieteAbholungExport;
 use App\Module\Zone\Export\TflowGebieteExport;
+use App\Module\Zone\Service\ZoneVersionService;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -15,7 +16,8 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * Deutschlandkarte: PLZ-Flächen (sgeo_postal_area), eingefärbt nach dem Systempartner im Verteilergebiet
  * (OSL-V-GEB) bzw. im Abholgebiet (OSL-V-GEB, übersteuert durch OSL-AB-GEB – wie der Export tflowgebiete__abh).
- * Grundlage ist der aktuelle Stand der Zonen (gültig bis leer). Ansehen dürfen alle angemeldeten Benutzer.
+ * Grundlage ist der aktuelle Stand der Zonen (gültig bis leer) oder eine gesicherte Version (?version=JJJJ-MM-TT) mit den
+ * eingefrorenen Partner-Stammdaten (srel_partner_version). Ansehen dürfen alle angemeldeten Benutzer.
  */
 #[Route('/map')]
 final class PostalAreaMapController extends AbstractController
@@ -26,8 +28,10 @@ final class PostalAreaMapController extends AbstractController
         'pickup' => 'Abholgebiet',
     ];
 
-    public function __construct(private readonly Connection $connection)
-    {
+    public function __construct(
+        private readonly Connection $connection,
+        private readonly ZoneVersionService $versions,
+    ) {
     }
 
     #[Route('', name: 'app_postal_area_map', methods: ['GET'])]
@@ -42,6 +46,7 @@ final class PostalAreaMapController extends AbstractController
             'types' => self::TYPES,
             'areaCount' => (int) ($stock['areas'] ?? 0),
             'areaSource' => $stock['source'] ?? null,
+            'versions' => $this->versions->listVersions(),
         ]);
     }
 
@@ -96,8 +101,9 @@ final class PostalAreaMapController extends AbstractController
             $type = 'delivery';
         }
 
-        $delivery = $this->fetchRanges(TflowGebieteExport::ZONE_TYPE);
-        $pickup = 'pickup' === $type ? $this->fetchRanges(TflowGebieteAbholungExport::ZONE_TYPE) : [];
+        $version = $this->resolveVersion($request);
+        $delivery = $this->fetchRanges(TflowGebieteExport::ZONE_TYPE, $version);
+        $pickup = 'pickup' === $type ? $this->fetchRanges(TflowGebieteAbholungExport::ZONE_TYPE, $version) : [];
 
         $assignment = [];
         $counts = [];
@@ -111,9 +117,19 @@ final class PostalAreaMapController extends AbstractController
         }
 
         $partners = [];
-        $rows = $this->connection->fetchAllAssociative('SELECT rel_id, rel_relid, rel_bez, rel_name FROM srel_partner ORDER BY rel_relid');
-        $used = array_values(array_filter($rows, static fn (array $row): bool => isset($counts[(int) $row['rel_id']])));
-        foreach ($used as $index => $row) {
+        // Farbe fest je Partner (Position in der Liste aller Partner): beim Wechsel der Version bleibt sie gleich.
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT x.rel_id, COALESCE(v.pve_relid, p.rel_relid) AS rel_relid, CASE WHEN v.pve_id IS NULL THEN p.rel_bez ELSE v.pve_bez END AS rel_bez, COALESCE(v.pve_name, p.rel_name) AS rel_name
+             FROM (SELECT rel_id FROM srel_partner UNION SELECT DISTINCT pve_rel_id FROM srel_partner_version) x
+             LEFT JOIN srel_partner p ON p.rel_id = x.rel_id
+             LEFT JOIN srel_partner_version v ON v.pve_rel_id = x.rel_id AND v.pve_valid_to = ?
+             ORDER BY COALESCE(p.rel_relid, (SELECT MIN(pve_relid) FROM srel_partner_version WHERE pve_rel_id = x.rel_id)), x.rel_id',
+            [$version?->format('Y-m-d')],
+        );
+        foreach ($rows as $index => $row) {
+            if (!isset($counts[(int) $row['rel_id']])) {
+                continue;
+            }
             $id = (int) $row['rel_id'];
             $partners[] = [
                 'id' => $id,
@@ -136,20 +152,21 @@ final class PostalAreaMapController extends AbstractController
 
         return new JsonResponse([
             'type' => $type,
-            'label' => self::TYPES[$type],
+            'label' => self::TYPES[$type].(null !== $version ? ' (Version gültig bis '.$version->format('d.m.Y').')' : ''),
+            'version' => $version?->format('Y-m-d'),
             'partners' => $partners,
             'assignment' => $assignment,
             'names' => $names,
-            'locations' => $this->fetchLocations(),
+            'locations' => $this->fetchLocations($version),
         ]);
     }
 
     /** Detailansicht einer PLZ (HTML-Ausschnitt für die Seitenleiste der Karte). */
     #[Route('/postal-code/{postalCode}', name: 'app_postal_area_map_details', requirements: ['postalCode' => '\d{5}'], methods: ['GET'])]
-    public function details(string $postalCode, PostalCodeInfo $info): Response
+    public function details(string $postalCode, PostalCodeInfo $info, Request $request): Response
     {
         return $this->render('postal_area/_details.html.twig', [
-            'info' => $info->get($postalCode, self::COUNTRY),
+            'info' => $info->get($postalCode, self::COUNTRY, $this->resolveVersion($request)),
         ]);
     }
 
@@ -173,10 +190,14 @@ final class PostalAreaMapController extends AbstractController
      *
      * @return list<array{id: int, relId: int, code: string, name: string, active: bool, lat: float, lng: float, place: string}>
      */
-    private function fetchLocations(): array
+    private function fetchLocations(?\DateTimeImmutable $version): array
     {
         $locations = [];
-        foreach ($this->connection->iterateAssociative(
+        $sql = null === $version ? null : "SELECT pve_rel_id AS rel_id, pve_relid AS rel_relid, pve_bez AS rel_bez, pve_name AS rel_name, pve_active AS rel_active,
+                    pve_lat AS rel_lat, pve_lng AS rel_lng,
+                    CONCAT_WS(' ', NULLIF(COALESCE(NULLIF(pve_delivery_postcode, ''), pve_billing_postcode), ''), NULLIF(COALESCE(NULLIF(pve_delivery_location, ''), pve_billing_location), '')) AS place
+             FROM srel_partner_version WHERE pve_valid_to = ? AND pve_lat IS NOT NULL AND pve_lng IS NOT NULL ORDER BY pve_relid";
+        foreach (null !== $sql ? $this->connection->iterateAssociative($sql, [$version->format('Y-m-d')]) : $this->connection->iterateAssociative(
             "SELECT p.rel_id, p.rel_relid, p.rel_bez, p.rel_name, p.rel_active, p.rel_lat, p.rel_lng,
                     CONCAT_WS(' ', NULLIF(a.adr_postcode, ''), NULLIF(a.adr_location, '')) AS place
              FROM srel_partner p
@@ -204,13 +225,13 @@ final class PostalAreaMapController extends AbstractController
      *
      * @return list<array{from: string, to: string, partner: int|null}>
      */
-    private function fetchRanges(string $zoneType): array
+    private function fetchRanges(string $zoneType, ?\DateTimeImmutable $version): array
     {
         $ranges = [];
         foreach ($this->connection->iterateAssociative(
             'SELECT zon_zip_from, zon_zip_to, zon_relid FROM szon_zone
-             WHERE zon_ztyid = ? AND zon_cntcode = ? AND zon_valid_to IS NULL AND zon_zip_from IS NOT NULL',
-            [$zoneType, self::COUNTRY],
+             WHERE zon_ztyid = ? AND zon_cntcode = ? AND zon_valid_to <=> ? AND zon_zip_from IS NOT NULL',
+            [$zoneType, self::COUNTRY, $version?->format('Y-m-d')],
         ) as $row) {
             $from = (string) $row['zon_zip_from'];
             $to = '' !== (string) ($row['zon_zip_to'] ?? '') ? (string) $row['zon_zip_to'] : $from;
@@ -243,6 +264,15 @@ final class PostalAreaMapController extends AbstractController
         }
 
         return $best;
+    }
+
+    /** Gewählte Version (?version=JJJJ-MM-TT), nur wenn es sie gibt; sonst null = aktueller Stand. */
+    private function resolveVersion(Request $request): ?\DateTimeImmutable
+    {
+        $input = trim((string) $request->query->get('version', ''));
+        $date = 1 === preg_match('/^\d{4}-\d{2}-\d{2}$/', $input) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $input) : false;
+
+        return false !== $date && $this->versions->versionExists($date) ? $date : null;
     }
 
     /** Gut unterscheidbare Farben: Farbton im goldenen Winkel versetzt, Helligkeit leicht wechselnd. */

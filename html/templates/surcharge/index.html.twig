@@ -69,6 +69,8 @@
     </div>
 
     {% include 'layout/_flashes.html.twig' %}
+    {% set changes = currentVersion ? null : version_changes('surcharges') %}
+    {% include 'layout/_version_changes.html.twig' with {changes: changes, scope: currentCountry ?: null} only %}
     <div class="table-responsive">
         <table class="table table-hover align-middle app-zone-table app-surcharge-table">
             <colgroup>
@@ -101,7 +103,10 @@
                     {% else %}
                         {# Wert ohne überflüssige Nachkommastellen: 20,00000 → 20, 2,67000 → 2,67 #}
                         {% set shownValue = (surcharge.value|number_format(5, ',', '.'))|trim('0', 'right')|trim(',', 'right') %}
-                        <tr{% if editMode %} class="app-row-editable" title="Doppelklick zum Bearbeiten"{% endif %}>
+                        {% set mark = changes ? changes.rows[surcharge.id] ?? null : null %}
+                        {% set rowClass = ((editMode ? 'app-row-editable' : '') ~ (mark ? ' app-row-' ~ mark.state : ''))|trim %}
+                        {% set rowTitle = [mark ? mark.title : null, editMode ? 'Doppelklick zum Bearbeiten' : null]|filter(t => t)|join(' · ') %}
+                        <tr{% if rowClass %} class="{{ rowClass }}"{% endif %}{% if rowTitle %} title="{{ rowTitle }}"{% endif %}>
                             <td>{{ surcharge.countryCode }}</td>
                             {% if surcharge.postalCode %}
                                 <td>{{ surcharge.postalCode }}</td>
