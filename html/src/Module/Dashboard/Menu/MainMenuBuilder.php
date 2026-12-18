@@ -2,6 +2,7 @@
 
 namespace App\Module\Dashboard\Menu;
 
+use App\Module\Authentication\EventSubscriber\MapViewerAccessSubscriber;
 use App\Module\Zone\Service\VersionChangeTracker;
 use Knp\Menu\Attribute\AsMenuBuilder;
 use Knp\Menu\FactoryInterface;
@@ -41,6 +42,19 @@ final class MainMenuBuilder
         $menu = $this->factory->createItem('root', [
             'childrenAttributes' => ['class' => 'nav flex-column'],
         ]);
+
+        // Berechtigung "nur Karte" (ROLE_MAP_VIEWER): nur die Karte im Menü.
+        if (MapViewerAccessSubscriber::isMapViewerOnly($this->security)) {
+            $menu->addChild('map', [
+                'route' => 'app_postal_area_map',
+                'label' => 'Karte-DE',
+                'attributes' => ['class' => 'nav-item'],
+                'linkAttributes' => ['class' => 'nav-link'],
+                'extras' => ['icon' => 'layers', 'routes' => [['pattern' => '#^app_postal_area_map#']]],
+            ]);
+
+            return $menu;
+        }
 
         $menu->addChild('dashboard', [
             'route' => 'app_dashboard',

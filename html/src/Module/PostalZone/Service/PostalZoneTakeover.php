@@ -17,7 +17,8 @@ use Doctrine\DBAL\Connection;
  *      OSL-PROD                              → alle Produkte aller passenden Bereiche.
  *    Liegt eine PLZ in mehreren Bereichen desselben Typs, gilt der engste (der zuletzt beginnende);
  *    unterschiedliche Werte werden als "mehrdeutig" gezählt (nicht bei Produkten: die werden vereinigt).
- *  - Der bisherige Bestand der betroffenen Länder wird ersetzt – auch von Hand geänderte Zeilen.
+ *  - Vorher wird immer der komplette bisherige Bestand geleert (alle Länder, auch von Hand geänderte Zeilen),
+ *    danach enthält die Liste nur die geholten Länder.
  *    Alles in einer Transaktion: bei einem Fehler bleibt der alte Stand erhalten.
  */
 final class PostalZoneTakeover
@@ -79,10 +80,11 @@ final class PostalZoneTakeover
             }
             $takenAt = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
 
-            foreach ($countries as $country) {
-                $this->connection->executeStatement('DELETE FROM spzo_postal_zone_product WHERE pzp_pzoid IN (SELECT pzo_id FROM spzo_postal_zone WHERE pzo_cntcode = ?)', [$country]);
-                $result['deleted'] += (int) $this->connection->executeStatement('DELETE FROM spzo_postal_zone WHERE pzo_cntcode = ?', [$country]);
+            // Vorher immer den kompletten Bestand leeren (alle Länder, auch von Hand geänderte Zeilen).
+            $this->connection->executeStatement('DELETE FROM spzo_postal_zone_product');
+            $result['deleted'] = (int) $this->connection->executeStatement('DELETE FROM spzo_postal_zone');
 
+            foreach ($countries as $country) {
                 $places = $this->connection->fetchAllNumeric(
                     'SELECT DISTINCT pst_plz, pst_oname FROM spst_postal_code WHERE pst_cntcode = ? AND pst_plz_art LIKE ? ORDER BY pst_plz, pst_oname',
                     [$country, self::DELIVERY_ART_PREFIX.'%'],

@@ -10,22 +10,22 @@
                 <h2 class="h5 card-title" id="zone-versions-title">Zonen-Versionen</h2>
                 <p class="small text-body-secondary">
                     Sichert den aktuellen Zonenbestand ({{ currentZoneCount|number_format(0, ',', '.') }} Einträge, alle Zonentypen und Länder)
-                    als eigene Version: Die Einträge werden kopiert und erhalten das gewählte Datum als „gültig bis“.
+                    als eigene Version: Die Einträge werden kopiert und erhalten das gewählte Datum als „gültig ab“.
                     Der aktuelle Bestand bleibt unverändert und weiter bearbeitbar.
                 </p>
 
                 <form class="d-flex flex-wrap align-items-end gap-2" method="post" action="{{ path('app_zone_version_create') }}"
-                      data-turbo-confirm="Den aktuellen Zonenbestand ({{ currentZoneCount|number_format(0, ',', '.') }} Einträge) als neue Version mit dem gewählten Datum als „gültig bis“ kopieren?"
+                      data-turbo-confirm="Den aktuellen Zonenbestand ({{ currentZoneCount|number_format(0, ',', '.') }} Einträge) als neue Version mit dem gewählten Datum als „gültig ab“ kopieren?"
                       data-confirm-title="Neue Version anlegen" data-confirm-button="Version anlegen" data-confirm-variant="danger">
                     <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
                     <div>
-                        <label class="form-label small mb-1" for="zone-version-valid-to">Gültig bis</label>
+                        <label class="form-label small mb-1" for="zone-version-valid-to">Gültig ab</label>
                         <input class="form-control form-control-sm" type="date" id="zone-version-valid-to" name="validTo" required>
                     </div>
                     <button class="btn btn-danger btn-sm" type="submit">Neue Version anlegen</button>
                 </form>
 
-                {# Alle verschiedenen "gültig bis" (DISTINCT zon_valid_to), aktueller Bestand zuerst.
+                {# Alle Versionen (DISTINCT zon_valid_to, angezeigt als "gültig ab"), aktueller Bestand zuerst (ohne Datum).
                    Je Download-Klasse (ZoneExportInterface) eine Spalte mit CSV- und XLSX-Knopf; Dateiname im Tooltip.
                    table-responsive: bei schmalem Fenster scrollt die Tabelle in der Karte statt herauszuragen. #}
                 <h3 class="h6 mt-4 mb-2">Versionen</h3>
@@ -47,7 +47,7 @@
                                 <tr data-zone-version="{{ version.validTo ? version.validTo|date('Y-m-d') : 'current' }}">
                                     <td>
                                         {% if version.validTo %}
-                                            gültig bis {{ version.validTo|date('d.m.Y') }}
+                                            gültig ab {{ version.validTo|date('d.m.Y') }}
                                         {% else %}
                                             Aktuell <span class="badge text-bg-success ms-1">bearbeitbar</span>
                                         {% endif %}
@@ -70,16 +70,16 @@
                                         {% if version.validTo %}
                                             {% set versionLabel = version.validTo|date('d.m.Y') %}
                                             <form class="d-inline" method="post" action="{{ path('app_zone_version_restore', {validTo: version.validTo|date('Y-m-d')}) }}"
-                                                  data-turbo-confirm="Den aktuellen Bestand ({{ currentZoneCount|number_format(0, ',', '.') }} Einträge) löschen und durch die Version mit gültig bis {{ versionLabel }} ({{ version.count|number_format(0, ',', '.') }} Einträge) ersetzen? Alle Änderungen am aktuellen Bestand seit dieser Version gehen verloren. Die gesicherte Version bleibt erhalten."
+                                                  data-turbo-confirm="Den aktuellen Bestand ({{ currentZoneCount|number_format(0, ',', '.') }} Einträge) löschen und durch die Version gültig ab {{ versionLabel }} ({{ version.count|number_format(0, ',', '.') }} Einträge) ersetzen? Alle Änderungen am aktuellen Bestand seit dieser Version gehen verloren. Die gesicherte Version bleibt erhalten."
                                                   data-confirm-title="Version wiederherstellen" data-confirm-button="Wiederherstellen" data-confirm-variant="danger">
                                                 <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
-                                                <button class="btn btn-outline-warning btn-sm app-download" type="submit" aria-label="Version mit gültig bis {{ versionLabel }} wiederherstellen">{{ icons.icon('restore') }}<span>Wiederherstellen</span></button>
+                                                <button class="btn btn-outline-warning btn-sm app-download" type="submit" aria-label="Version gültig ab {{ versionLabel }} wiederherstellen">{{ icons.icon('restore') }}<span>Wiederherstellen</span></button>
                                             </form>
                                             <form class="d-inline ms-1" method="post" action="{{ path('app_zone_version_delete', {validTo: version.validTo|date('Y-m-d')}) }}"
-                                                  data-turbo-confirm="Die Version mit gültig bis {{ versionLabel }} ({{ version.count|number_format(0, ',', '.') }} Einträge) endgültig löschen? Der aktuelle Bestand bleibt unverändert."
+                                                  data-turbo-confirm="Die Version gültig ab {{ versionLabel }} ({{ version.count|number_format(0, ',', '.') }} Einträge) endgültig löschen? Der aktuelle Bestand bleibt unverändert."
                                                   data-confirm-title="Version löschen" data-confirm-button="Löschen" data-confirm-variant="danger">
                                                 <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
-                                                <button class="btn btn-outline-danger btn-sm app-btn-icon" type="submit" title="Version löschen" aria-label="Version mit gültig bis {{ versionLabel }} löschen">{{ icons.icon('trash') }}</button>
+                                                <button class="btn btn-outline-danger btn-sm app-btn-icon" type="submit" title="Version löschen" aria-label="Version gültig ab {{ versionLabel }} löschen">{{ icons.icon('trash') }}</button>
                                             </form>
                                         {% endif %}
                                     </td>

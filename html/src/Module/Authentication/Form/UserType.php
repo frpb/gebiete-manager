@@ -49,7 +49,13 @@ final class UserType extends AbstractType
                 'label' => 'Rollen',
                 'multiple' => true,
                 'expanded' => true,
-                'choice_label' => 'name',
+                'choice_label' => static fn (Role $role): string => match ($role->getName()) {
+                    'ROLE_ADMIN' => 'Administrator (ROLE_ADMIN)',
+                    'ROLE_ZONE_EDIT' => 'Zonen und Stammdaten bearbeiten (ROLE_ZONE_EDIT)',
+                    'ROLE_MAP_VIEWER' => 'Nur Karte mit Details (ROLE_MAP_VIEWER)',
+                    default => $role->getName(),
+                },
+                'help' => '„Nur Karte“ beschränkt den Benutzer auf die Karte-DE – außer er hat zusätzlich eine der anderen Rollen.',
                 'required' => false,
                 'query_builder' => static fn (EntityRepository $repository) => $repository->createQueryBuilder('r')
                     ->where('r.name != :userRole')

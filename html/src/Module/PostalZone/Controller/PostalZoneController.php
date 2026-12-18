@@ -89,7 +89,7 @@ final class PostalZoneController extends AbstractListController
         try {
             $result = $this->takeover->takeOver('' === $country ? null : $country);
             $this->addFlash('success', sprintf(
-                '%s Zeilen für %s aus den aktuellen Zonen übernommen (vorher %s). Mit Verteilergebiet Zustellung: %s, mit Laufzeit Zustellung: %s, mit Produktausschluss: %s.%s',
+                '%s Zeilen für %s aus den aktuellen Zonen übernommen (vorher geleert: %s Zeilen). Mit Verteilergebiet Zustellung: %s, mit Laufzeit Zustellung: %s, mit Produktausschluss: %s.%s',
                 number_format($result['rows'], 0, ',', '.'),
                 implode(', ', $result['countries']),
                 number_format($result['deleted'], 0, ',', '.'),

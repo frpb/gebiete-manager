@@ -29,11 +29,11 @@
 
     {% if canEdit %}
         <form class="card card-body d-flex flex-row flex-wrap align-items-end gap-2 mb-4" method="post" action="{{ path('app_postal_zone_take_over') }}"
-              data-turbo-confirm="Die PLZ-Zuordnung des gewählten Landes wird komplett neu aus den Zonen aufgebaut. Von Hand geänderte Werte gehen dabei verloren. Fortfahren?"
+              data-turbo-confirm="Der aktuelle Bestand der PLZ-Zuordnung wird vorher komplett geleert (alle Länder) und für das gewählte Land neu aus den Zonen aufgebaut. Von Hand geänderte Werte gehen dabei verloren. Fortfahren?"
               data-confirm-title="Aus Zonen übernehmen" data-confirm-button="Daten holen" data-confirm-variant="danger" aria-label="Aus Zonen übernehmen">
             <div class="me-2">
                 <div class="fw-semibold">Aus Zonen übernehmen</div>
-                <div class="small text-body-secondary">Land, PLZ und Ort der Zustell-PLZ aus den Postleitzahlen, Werte aus den aktuellen Zonen (gültig bis leer).</div>
+                <div class="small text-body-secondary">Leert vorher den aktuellen Bestand; Land, PLZ und Ort der Zustell-PLZ aus den Postleitzahlen, Werte aus den aktuellen Zonen (gültig bis leer).</div>
             </div>
             <div>
                 <label class="form-label small mb-1" for="postal-zone-take-country">Land</label>
