@@ -210,29 +210,29 @@ final class PostalCodeInfo
     {
         $partnerIds = array_map('intval', $deliveryPartnerIds) ?: [0];
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT s.sur_label AS label, s.sur_type AS type, s.sur_value AS value, s.sur_plz AS zip_from, s.sur_plz_to AS zip_to,
+            'SELECT s.sur_label AS label, s.sur_type AS type, s.sur_value AS value, s.sur_plz AS zip_from, s.sur_plz_to AS zip_to, s.sur_cntcode AS country,
                     COALESCE(NULLIF(p.rel_bez, \'\'), p.rel_name) AS partner
              FROM ssur_surcharge s LEFT JOIN srel_partner p ON p.rel_id = s.sur_relid
-             WHERE (s.sur_cntcode = ? OR s.sur_relid IN ('.implode(',', $partnerIds).'))
+             WHERE (s.sur_relid IS NULL AND s.sur_cntcode = ?
+                    OR s.sur_relid IN ('.implode(',', $partnerIds).') AND (s.sur_cntcode IS NULL OR s.sur_cntcode = ?))
                AND '.(null === $validTo ? 's.sur_valid_to IS NULL' : 's.sur_valid_to = ?').' ORDER BY s.sur_label, s.sur_plz',
-            null === $validTo ? [$country] : [$country, $validTo->format('Y-m-d')],
+            null === $validTo ? [$country, $country] : [$country, $country, $validTo->format('Y-m-d')],
         );
 
         $rows = array_values(array_filter($rows, static fn (array $row): bool => null === $row['zip_from']
             || self::contains((string) $row['zip_from'], (string) ($row['zip_to'] ?? $row['zip_from']), $postalCode)));
 
         // Rangfolge wie im Export (OslGebieteExport::resolveSurcharges), je Bezeichnung: Land → PLZ (engster Bereich)
-        // → Partner. Was überschrieben wird, bleibt sichtbar, ist aber markiert.
+        // → Partner → Partner im Land → Partner mit PLZ (engster Bereich). Was überschrieben wird, bleibt sichtbar,
+        // ist aber markiert.
         $rank = static function (array $row): array {
-            if (null !== $row['partner']) {
-                return [3, 0];
-            }
+            $partner = null !== $row['partner'];
             if (null === $row['zip_from']) {
-                return [1, 0];
+                return $partner ? [null === $row['country'] ? 3 : 4, 0] : [1, 0];
             }
             $to = (string) ($row['zip_to'] ?? $row['zip_from']);
 
-            return [2, ctype_digit((string) $row['zip_from']) && ctype_digit($to) ? \PHP_INT_MAX - ((int) $to - (int) $row['zip_from']) : 0];
+            return [$partner ? 5 : 2, ctype_digit((string) $row['zip_from']) && ctype_digit($to) ? \PHP_INT_MAX - ((int) $to - (int) $row['zip_from']) : 0];
         };
         $best = [];
         foreach ($rows as $row) {

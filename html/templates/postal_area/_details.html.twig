@@ -83,7 +83,7 @@
         {# Rangfolge Land → PLZ → Partner: überschriebene Werte durchgestrichen. #}
         <div{% if surcharge.overridden %} class="text-body-secondary" title="Überschrieben (Rangfolge Land → PLZ → Partner)"{% endif %}>
             {% if surcharge.overridden %}<s>{% endif %}{{ surcharge.label }}: {{ surcharge.value|number_format(2, ',', '.') }}{{ surcharge.type == 'Prozent' ? ' %' : ' €' }}{% if surcharge.overridden %}</s>{% endif %}
-            <span class="text-body-secondary">{{ surcharge.partner ? '(Partner ' ~ surcharge.partner ~ ')' : (surcharge.zip_from ? '(PLZ ' ~ surcharge.zip_from ~ (surcharge.zip_to and surcharge.zip_to != surcharge.zip_from ? '–' ~ surcharge.zip_to) ~ ')' : '(ganzes Land)') }}{{ surcharge.overridden ? ' – überschrieben' }}</span>
+            <span class="text-body-secondary">{% set zipText = surcharge.zip_from ? 'PLZ ' ~ surcharge.zip_from ~ (surcharge.zip_to and surcharge.zip_to != surcharge.zip_from ? '–' ~ surcharge.zip_to) : null %}{{ surcharge.partner ? '(Partner ' ~ surcharge.partner ~ (zipText ? ', ' ~ zipText : (surcharge.country ? ', ganzes Land')) ~ ')' : (zipText ? '(' ~ zipText ~ ')' : '(ganzes Land)') }}{{ surcharge.overridden ? ' – überschrieben' }}</span>
         </div>
     {% else %}
         <p class="text-body-secondary mb-0">Keine.</p>

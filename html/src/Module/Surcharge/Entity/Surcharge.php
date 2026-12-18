@@ -10,8 +10,10 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
  * Aufschlag je Land und PLZ bzw. PLZ-Bereich (z. B. Ballungsraum, Gebietszuschlag), für ein ganzes Land
- * (PLZ leer, z. B. Maut) oder für einen Partner (Land und PLZ leer: gilt in allen Gebieten, die der Partner zustellt).
- * Im Export werden Landeswert, PLZ-Aufschläge und Partner-Aufschläge derselben Bezeichnung addiert.
+ * (PLZ leer, z. B. Maut) oder für einen Zustellpartner – dort optional beschränkt auf ein Land und einen PLZ-Bereich
+ * (ohne Land: alle Gebiete des Partners).
+ * Im Export gilt je Bezeichnung der genaueste Aufschlag (OslGebieteExport::resolveSurcharges):
+ * Land → PLZ → Partner → Partner im Land → Partner im PLZ-Bereich.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'ssur_surcharge')]
@@ -26,12 +28,12 @@ class Surcharge
     #[ORM\Column(name: 'sur_id')]
     private ?int $id = null;
 
-    /** Land; leer nur bei einem Partner-Aufschlag. */
+    /** Land; leer nur bei einem Partner-Aufschlag für alle seine Gebiete. */
     #[ORM\Column(name: 'sur_cntcode', length: 2, nullable: true)]
     #[Assert\Regex(pattern: '/^[A-Z]{2}$/', message: 'Das Land ist ein Kürzel aus 2 Buchstaben, z. B. DE.')]
     private ?string $countryCode = null;
 
-    /** Zustellpartner; gesetzt = Aufschlag gilt für alle Gebiete dieses Partners (ohne Land und PLZ). */
+    /** Zustellpartner; gesetzt = Aufschlag gilt nur in Gebieten dieses Partners (ggf. nur im Land / PLZ-Bereich). */
     #[ORM\ManyToOne(targetEntity: Partner::class)]
     #[ORM\JoinColumn(name: 'sur_relid', referencedColumnName: 'rel_id', nullable: true)]
     private ?Partner $partner = null;
@@ -139,19 +141,13 @@ class Surcharge
     #[Assert\Callback]
     public function validateRange(ExecutionContextInterface $context): void
     {
-        // Entweder Land (mit oder ohne PLZ) oder Partner.
-        if (null !== $this->partner) {
-            if (null !== $this->countryCode) {
-                $context->buildViolation('Ein Partner-Aufschlag gilt in allen Gebieten des Partners: Land bitte leer lassen.')->atPath('countryCode')->addViolation();
-            }
-            if (null !== $this->postalCode || null !== $this->postalCodeTo) {
-                $context->buildViolation('Ein Partner-Aufschlag gilt in allen Gebieten des Partners: PLZ bitte leer lassen.')->atPath('postalCode')->addViolation();
-            }
-
-            return;
-        }
+        // Land oder Partner (oder beides); PLZ nur zusammen mit einem Land.
         if (null === $this->countryCode) {
-            $context->buildViolation('Bitte ein Land oder einen Partner angeben.')->atPath('countryCode')->addViolation();
+            if (null === $this->partner) {
+                $context->buildViolation('Bitte ein Land oder einen Partner angeben.')->atPath('countryCode')->addViolation();
+            } elseif (null !== $this->postalCode || null !== $this->postalCodeTo) {
+                $context->buildViolation('Für einen PLZ-Bereich bitte auch das Land angeben.')->atPath('countryCode')->addViolation();
+            }
 
             return;
         }
@@ -225,7 +221,9 @@ class Surcharge
     public function getDisplayName(): string
     {
         if (null !== $this->partner) {
-            return trim('Partner '.($this->partner->getShortName() ?? $this->partner->getName()).' '.$this->label);
+            $area = trim(preg_replace('/\s+/', ' ', sprintf('%s %s', $this->countryCode ?? '', $this->getPostalRange() ?? '')));
+
+            return trim('Partner '.($this->partner->getShortName() ?? $this->partner->getName()).('' !== $area ? ' '.$area : '').' '.$this->label);
         }
 
         return trim(preg_replace('/\s+/', ' ', sprintf('%s %s %s', $this->countryCode, $this->getPostalRange() ?? '', $this->label)));
