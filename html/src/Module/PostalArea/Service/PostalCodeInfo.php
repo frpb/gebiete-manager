@@ -126,7 +126,7 @@ final class PostalCodeInfo
     private function oslGebieteRow(string $postalCode, string $country, ?\DateTimeImmutable $validTo): ?array
     {
         $header = $this->oslGebiete->getHeader($validTo);
-        foreach ($this->oslGebiete->getRows($validTo) as $row) {
+        foreach ($this->oslGebiete->getRowsForPostalCode($validTo, $country, $postalCode) as $row) {
             if ($row[0] === $country && self::contains((string) $row[1], (string) $row[2], $postalCode)) {
                 return array_combine($header, array_map('strval', $row));
             }

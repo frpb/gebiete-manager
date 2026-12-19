@@ -97,6 +97,26 @@ final class OslGebieteExport implements ZoneExportInterface
 
     public function getRows(?\DateTimeImmutable $validTo): iterable
     {
+        return $this->buildRows($validTo);
+    }
+
+    /**
+     * Nur die Zeilen der Verteilergebiete, die die PLZ enthalten (PLZ-Details der Karte): gleiche Berechnung wie
+     * getRows(), aber ohne alle übrigen Gebiete aller Länder aufzuteilen.
+     *
+     * @return iterable<list<string>>
+     */
+    public function getRowsForPostalCode(?\DateTimeImmutable $validTo, string $country, string $postalCode): iterable
+    {
+        return $this->buildRows($validTo, $country, $postalCode);
+    }
+
+    /**
+     * @return \Generator<list<string>>
+     */
+    private function buildRows(?\DateTimeImmutable $validTo, ?string $onlyCountry = null, ?string $onlyPostalCode = null): \Generator
+    {
+        $onlyKey = null === $onlyPostalCode ? null : self::pad($onlyPostalCode);
         $pickupAreas = $this->fetchZones(TflowGebieteAbholungExport::ZONE_TYPE, $validTo);
         $deliveryTimes = $this->fetchZones('OSL-LAUFZ-DELIVERY', $validTo);
         $pickupTimes = $this->fetchZones('OSL-LAUFZ-PICKUP', $validTo);
@@ -119,6 +139,9 @@ final class OslGebieteExport implements ZoneExportInterface
 
         foreach ($this->fetchZones(TflowGebieteExport::ZONE_TYPE, $validTo) as $country => $areas) {
             $country = (string) $country;
+            if (null !== $onlyCountry && $country !== $onlyCountry) {
+                continue;
+            }
             $others = [
                 $pickupAreas[$country] ?? [],
                 $deliveryTimes[$country] ?? [],
@@ -128,6 +151,9 @@ final class OslGebieteExport implements ZoneExportInterface
                 $surchargesByZip[$country] ?? [],
             ];
             foreach ($areas as $area) {
+                if (null !== $onlyKey && (strcmp($area['key'][0], $onlyKey) > 0 || strcmp($area['key'][1], $onlyKey) < 0)) {
+                    continue;
+                }
                 // Deutschland: Entfernungszonen des Zustellpartners für dieses Gebiet (gehen statt der internationalen Zone).
                 $distanceZones = self::DISTANCE_ZONE_COUNTRY === $country
                     ? self::distanceZones($area, $distances[$partnerOrigins[$area['partnerId']] ?? ''][$country] ?? [])
