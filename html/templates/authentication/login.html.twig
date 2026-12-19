@@ -5,40 +5,34 @@
 {% block body %}
     <div class="login-page min-vh-100 d-flex align-items-center justify-content-center p-3">
         <div class="login-card card border-0 shadow-lg overflow-hidden w-100">
-            <div class="row g-0">
-                <div class="col-lg-5 login-brand d-none d-lg-flex flex-column justify-content-center text-white p-5">
-                    <div class="fs-2 fw-bold mb-2">{{ app_name }}</div>
-                    <p class="mb-0 opacity-75">Willkommen zurück. Melde dich an, um zu deinem Dashboard zu gelangen.</p>
-                </div>
+            <div class="card-body bg-body p-4 p-md-5">
+                <h1 class="h2 fw-bold mb-4 text-center">{{ app_name }}</h1>
 
-                <div class="col-lg-7 bg-body p-4 p-md-5">
-                    <h1 class="h3 fw-semibold mb-1">Anmelden</h1>
-                    <p class="text-body-secondary mb-4">Mit deiner E-Mail-Adresse und deinem Passwort.</p>
+                {% if error %}
+                    <div class="alert alert-danger" role="alert">
+                        {{ error.messageKey|trans(error.messageData, 'security') }}
+                    </div>
+                {% endif %}
 
-                    {% if error %}
-                        <div class="alert alert-danger" role="alert">
-                            {{ error.messageKey|trans(error.messageData, 'security') }}
-                        </div>
-                    {% endif %}
+                <form method="post" action="{{ path('app_authentication_login') }}" data-controller="password-visibility">
+                    <div class="form-floating mb-3">
+                        <input class="form-control" id="email" type="email" name="email" value="{{ last_username }}" placeholder="E-Mail-Adresse" autocomplete="username" required autofocus>
+                        <label for="email">E-Mail-Adresse</label>
+                    </div>
 
-                    <form method="post" action="{{ path('app_authentication_login') }}" data-controller="password-visibility">
-                        <div class="form-floating mb-3">
-                            <input class="form-control" id="email" type="email" name="email" value="{{ last_username }}" placeholder="E-Mail-Adresse" autocomplete="username" required autofocus>
-                            <label for="email">E-Mail-Adresse</label>
-                        </div>
+                    <div class="form-floating mb-3 position-relative">
+                        <input class="form-control pe-5" id="password" type="password" name="password" placeholder="Passwort" autocomplete="current-password" required data-password-visibility-target="input">
+                        <label for="password">Passwort</label>
+                        <button class="btn btn-link position-absolute top-50 end-0 translate-middle-y text-body-secondary p-0 me-3 border-0" type="button" data-action="password-visibility#toggle" data-password-visibility-target="button" aria-label="Passwort anzeigen">
+                            Anzeigen
+                        </button>
+                    </div>
 
-                        <div class="form-floating mb-3 position-relative">
-                            <input class="form-control pe-5" id="password" type="password" name="password" placeholder="Passwort" autocomplete="current-password" required data-password-visibility-target="input">
-                            <label for="password">Passwort</label>
-                            <button class="btn btn-link position-absolute top-50 end-0 translate-middle-y text-body-secondary p-0 me-3 border-0" type="button" data-action="password-visibility#toggle" data-password-visibility-target="button" aria-label="Passwort anzeigen">
-                                Anzeigen
-                            </button>
-                        </div>
-
-                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
-                        <button class="btn btn-primary w-100 py-2 fw-semibold" type="submit">Anmelden</button>
-                    </form>
-                </div>
+                    {# Wie alle Formulare mit csrf-protection: sonst lehnt Symfony die Anmeldung ab, sobald in derselben Sitzung
+                       schon ein Formular mit doppelt abgesichertem Token (Cookie + Feld) abgeschickt wurde. #}
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}" data-controller="csrf-protection">
+                    <button class="btn btn-primary w-100 py-2 fw-semibold" type="submit">Anmelden</button>
+                </form>
             </div>
         </div>
     </div>

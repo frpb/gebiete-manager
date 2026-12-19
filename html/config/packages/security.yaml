@@ -18,6 +18,8 @@ security:
         main:
             lazy: true
             provider: authentication_users
+            # Sperre nach 3 Fehlversuchen (LoginLock, LoginAttemptSubscriber)
+            user_checker: App\Module\Authentication\Security\UserChecker
             form_login:
                 login_path: app_authentication_login
                 check_path: app_authentication_login

@@ -59,6 +59,38 @@
                 <div class="app-map-wrapper">
                     <div class="app-map" data-postal-area-map-target="map" aria-label="Deutschlandkarte mit PLZ-Gebieten"></div>
                     <div class="app-map-status small" data-postal-area-map-target="status" role="status">Karte wird geladen …</div>
+                    {# Darstellung: Hintergrundkarte, Grenzlinien, Beschriftung (wird im Browser gemerkt) – wie in der PLZ-Zuordnung #}
+                    <div class="app-pzm-view" data-postal-area-map-target="view">
+                        <button type="button" class="btn btn-light btn-sm shadow-sm" data-action="postal-area-map#toggleViewPanel"
+                                aria-expanded="false" aria-controls="map-view-panel" title="Darstellung der Karte">🗺 Darstellung</button>
+                        <div class="app-pzm-view-panel card shadow" id="map-view-panel" data-postal-area-map-target="viewPanel" hidden>
+                            <div class="card-body p-2 small">
+                                <label class="form-label small fw-semibold mb-0" for="map-basemap-opacity">Hintergrundkarte <span class="fw-normal text-body-secondary">(OpenStreetMap)</span></label>
+                                <input type="range" class="form-range" id="map-basemap-opacity" min="0" max="100" step="5"
+                                       data-view-option="basemapOpacity" data-action="input->postal-area-map#changeView"
+                                       aria-describedby="map-basemap-opacity-scale">
+                                <div class="d-flex justify-content-between text-body-secondary mb-2" id="map-basemap-opacity-scale" style="font-size: .7rem">
+                                    <span>ohne Hintergrund</span><span data-view-output="basemapOpacity"></span><span>volle Karte</span>
+                                </div>
+                                <label class="form-label small fw-semibold mb-1" for="map-borders">PLZ-Grenzen</label>
+                                <select class="form-select form-select-sm mb-2" id="map-borders" data-view-option="borders" data-action="postal-area-map#changeView">
+                                    <option value="off">ausblenden</option>
+                                    <option value="thin">dünn</option>
+                                    <option value="normal">normal</option>
+                                    <option value="thick">kräftig</option>
+                                </select>
+                                <div class="fw-semibold mb-1">Beschriftung</div>
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" id="map-label-values" data-view-option="valueLabels" data-action="change->postal-area-map#changeView">
+                                    <label class="form-check-label" for="map-label-values">Partnerkürzel</label>
+                                </div>
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" id="map-label-plz" data-view-option="plzLabels" data-action="change->postal-area-map#changeView">
+                                    <label class="form-check-label" for="map-label-plz">PLZ-Nummern <span class="text-body-secondary">(beim Hineinzoomen)</span></label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <aside class="app-map-sidebar card">
                     <div class="card-body p-2 d-flex flex-column" data-postal-area-map-target="listView">

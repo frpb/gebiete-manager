@@ -31,6 +31,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\InverseJoinColumn(name: 'rol_rolid', referencedColumnName: 'rol_rolid', onDelete: 'CASCADE')]
     private Collection $roles;
 
+    /** Fehlgeschlagene Anmeldungen in Folge (siehe LoginAttemptSubscriber). */
+    #[ORM\Column(name: 'usr_failed_logins', options: ['default' => 0])]
+    private int $failedLogins = 0;
+
+    /** Nach zu vielen Fehlversuchen bis zu diesem Zeitpunkt gesperrt (null = nicht gesperrt). */
+    #[ORM\Column(name: 'usr_locked_until', nullable: true)]
+    private ?\DateTimeImmutable $lockedUntil = null;
+
     public function __construct(string $email)
     {
         $this->email = mb_strtolower(trim($email));
@@ -105,5 +113,44 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function eraseCredentials(): void
     {
+    }
+
+    public function getFailedLogins(): int
+    {
+        return $this->failedLogins;
+    }
+
+    public function getLockedUntil(): ?\DateTimeImmutable
+    {
+        return $this->lockedUntil;
+    }
+
+    public function isLocked(?\DateTimeImmutable $now = null): bool
+    {
+        return null !== $this->lockedUntil && $this->lockedUntil > ($now ?? new \DateTimeImmutable());
+    }
+
+    /**
+     * Fehlversuch zählen; ab $maxAttempts wird das Konto für $lockFor gesperrt und der Zähler beginnt neu.
+     *
+     * @return bool true, wenn das Konto jetzt gesperrt wurde
+     */
+    public function registerFailedLogin(int $maxAttempts, \DateInterval $lockFor): bool
+    {
+        ++$this->failedLogins;
+        if ($this->failedLogins < $maxAttempts) {
+            return false;
+        }
+        $this->failedLogins = 0;
+        $this->lockedUntil = (new \DateTimeImmutable())->add($lockFor);
+
+        return true;
+    }
+
+    /** Nach erfolgreicher Anmeldung oder durch einen Admin: Zähler und Sperre zurücksetzen. */
+    public function resetLoginLock(): void
+    {
+        $this->failedLogins = 0;
+        $this->lockedUntil = null;
     }
 }

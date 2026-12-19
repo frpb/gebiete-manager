@@ -15,6 +15,7 @@
                 </button>
                 <a class="app-brand text-decoration-none" href="{{ path('app_dashboard') }}" title="Zum Dashboard">
                     <img src="{{ asset('images/osl-logo.webp') }}" alt="{{ app_name }}" width="256" height="39">
+                    <span class="app-brand-name d-none d-sm-inline">{{ app_name }}</span>
                 </a>
             </div>
 
@@ -41,7 +42,7 @@
                     {% else %}
                         <li>
                             <form method="post" action="{{ path('_logout_main') }}">
-                                <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                                <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}" data-controller="csrf-protection">
                                 <button class="dropdown-item" type="submit">Abmelden</button>
                             </form>
                         </li>

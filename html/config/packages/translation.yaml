@@ -1,5 +1,7 @@
 framework:
-    default_locale: en
+    # Oberfläche auf Deutsch: auch Meldungen von Symfony (Anmeldung, Formularprüfung) kommen auf Deutsch.
+    default_locale: de
     translator:
+        fallbacks: ['de']
         default_path: '%kernel.project_dir%/translations'
         providers:

@@ -63,6 +63,17 @@ body {
     width: auto;
 }
 
+/* Name der Anwendung neben dem Logo, mit Trennstrich */
+.app-brand-name {
+    margin-left: .75rem;
+    padding-left: .75rem;
+    border-left: 1px solid var(--bs-border-color);
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--bs-body-color);
+    white-space: nowrap;
+}
+
 .app-avatar {
     display: inline-flex;
     align-items: center;
@@ -734,6 +745,7 @@ html.app-map-print-mode .app-map-page > p,
 html.app-map-print-mode .app-map-sidebar,
 html.app-map-print-mode .app-map-status,
 html.app-map-print-mode .leaflet-control-zoom,
+html.app-map-print-mode .app-pzm-view,
 html.app-map-print-mode .flash-container,
 html.app-map-print-mode .toast-container { display: none !important; }
 html.app-map-print-mode .app-shell { display: block; min-height: 0; background: #fff; }
@@ -843,17 +855,15 @@ html.app-map-print-mode.app-map-print-portrait .app-map-print-legend ul { column
     min-width: 0;
 }
 
+/* Anmeldung: Foto (Umschlaghalle in der Dämmerung) als Hintergrund, leicht abgedunkelt; Karte halbtransparent darüber. */
 .login-page {
-    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+    background: linear-gradient(180deg, rgba(10, 20, 50, .35) 0%, rgba(10, 20, 50, .55) 100%),
+        url('../images/login-background.jpg') center 60% / cover no-repeat #1e3a8a;
 }
 
 .login-card {
-    max-width: 960px;
+    max-width: 440px;
     border-radius: 1rem;
-}
-
-.login-brand {
-    background: linear-gradient(160deg, #1e40af 0%, #7c3aed 100%);
 }
 
 /* Partnerliste: Produktausschluss-Spalten (Haken rot), mit Trennlinie zu den Hub-Spalten */

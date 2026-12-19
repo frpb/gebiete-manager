@@ -7,6 +7,9 @@ const L = leaflet.default ?? leaflet;
 const UNASSIGNED = '#9aa0a6';
 const LABEL_MIN_ZOOM = 7;
 const POSTAL_CODE_LENGTH = 5;
+const PLZ_LABEL_MIN_ZOOM = 10;
+const VIEW_STORAGE_KEY = 'osl.postalAreaMap.view';
+const BORDER_WEIGHTS = { off: 0, thin: 0.3, normal: 0.6, thick: 1.2 };
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
@@ -42,7 +45,7 @@ export function parseRanges(input) {
  * Klick auf eine Fläche lädt alle Angaben zur PLZ in die Seitenleiste (/map/postal-code/{plz}).
  */
 export default class extends Controller {
-    static targets = ['map', 'status', 'partners', 'filter', 'summary', 'clearPartners', 'ranges', 'rangeSummary', 'listView', 'detailsView', 'printHeader', 'printLegend', 'layout', 'fullscreenButton'];
+    static targets = ['map', 'status', 'partners', 'filter', 'summary', 'clearPartners', 'ranges', 'rangeSummary', 'listView', 'detailsView', 'printHeader', 'printLegend', 'layout', 'fullscreenButton', 'view', 'viewPanel'];
     static values = { areasUrl: String, assignmentUrl: String, detailsUrl: String };
 
     async connect() {
@@ -64,15 +67,27 @@ export default class extends Controller {
             referrerPolicy: 'strict-origin-when-cross-origin',
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende',
         }).addTo(this.map);
+        this.view = this.loadView();
+        this.applyBasemapOpacity();
         this.labels = L.layerGroup().addTo(this.map);
+        this.plzLabels = L.layerGroup();
         this.locations = L.layerGroup().addTo(this.map);
         this.hubs = L.layerGroup().addTo(this.map);
         this.map.on('zoomend', () => this.toggleLabels());
+        this.map.on('moveend', () => this.renderPlzLabels());
+        this.syncViewPanel();
+        this.onDocumentClick = (event) => {
+            if (this.hasViewTarget && !this.viewTarget.contains(event.target)) {
+                this.toggleViewPanel(null, false);
+            }
+        };
+        document.addEventListener('click', this.onDocumentClick);
 
         try {
             const [areas] = await Promise.all([this.fetchJson(this.areasUrlValue), this.loadAssignment()]);
             this.showAreas(areas);
             this.applyAssignment();
+            this.renderPlzLabels();
             this.setStatus('');
         } catch (error) {
             this.setStatus(`Karte konnte nicht geladen werden: ${error.message}`, true);
@@ -80,6 +95,7 @@ export default class extends Controller {
     }
 
     disconnect() {
+        document.removeEventListener('click', this.onDocumentClick);
         document.removeEventListener('fullscreenchange', this.onFullscreenChange);
         document.removeEventListener('keydown', this.onFullscreenKey);
         this.detailsRequest?.abort();
@@ -544,9 +560,11 @@ export default class extends Controller {
         const selection = this.hasSelection();
         const highlighted = selection && this.isHighlighted(postalCode);
         const dimmed = selection && !highlighted;
+        const border = BORDER_WEIGHTS[this.view?.borders] ?? BORDER_WEIGHTS.normal;
         return {
             color: highlighted ? '#212529' : (partner && !dimmed ? '#ffffff' : '#c8ccd0'),
-            weight: highlighted ? 1 : 0.6,
+            weight: highlighted ? Math.max(1, border) : border,
+            stroke: highlighted || border > 0,
             fillColor: partner ? partner.color : UNASSIGNED,
             fillOpacity: dimmed ? 0.08 : (highlighted ? 0.75 : (partner ? 0.6 : 0.25)),
         };
@@ -691,11 +709,119 @@ export default class extends Controller {
     }
 
     toggleLabels() {
-        const visible = this.map.getZoom() >= LABEL_MIN_ZOOM;
+        const visible = this.view.valueLabels && this.map.getZoom() >= LABEL_MIN_ZOOM;
         if (visible && !this.map.hasLayer(this.labels)) {
             this.labels.addTo(this.map);
         } else if (!visible && this.map.hasLayer(this.labels)) {
             this.labels.remove();
+        }
+    }
+
+    /** PLZ-Nummern nur ab PLZ_LABEL_MIN_ZOOM und nur im sichtbaren Ausschnitt (sonst zu viele). */
+    renderPlzLabels() {
+        if (!this.plzLabels) {
+            return;
+        }
+        this.plzLabels.clearLayers();
+        if (!this.view.plzLabels || this.map.getZoom() < PLZ_LABEL_MIN_ZOOM) {
+            this.plzLabels.remove();
+            return;
+        }
+        const bounds = this.map.getBounds();
+        this.layersByPostalCode.forEach((layer, postalCode) => {
+            const center = layer.feature.properties.c;
+            if (center && bounds.contains(center)) {
+                L.marker(center, {
+                    interactive: false,
+                    keyboard: false,
+                    icon: L.divIcon({ className: 'app-map-label app-pzm-plz-label', html: escapeHtml(postalCode), iconSize: null }),
+                }).addTo(this.plzLabels);
+            }
+        });
+        if (!this.map.hasLayer(this.plzLabels)) {
+            this.plzLabels.addTo(this.map);
+        }
+    }
+
+    // --- Darstellung (Hintergrundkarte, Grenzen, Beschriftung), wie in der PLZ-Zuordnung -----
+
+    loadView() {
+        const defaults = { basemapOpacity: 100, borders: 'normal', valueLabels: true, plzLabels: false };
+        try {
+            const view = { ...defaults, ...JSON.parse(window.localStorage.getItem(VIEW_STORAGE_KEY) ?? '{}') };
+            view.basemapOpacity = Math.min(100, Math.max(0, Number(view.basemapOpacity) || 0));
+            return view;
+        } catch (e) {
+            return defaults;
+        }
+    }
+
+    /** OpenStreetMap-Kacheln mit der eingestellten Stärke; 0 = ohne Hintergrund (keine Kacheln laden). */
+    applyBasemapOpacity() {
+        const opacity = this.view.basemapOpacity / 100;
+        if (opacity === 0) {
+            this.tiles?.remove();
+        } else {
+            this.tiles.setOpacity(opacity);
+            if (!this.map.hasLayer(this.tiles)) {
+                this.tiles.addTo(this.map);
+                this.tiles.bringToBack();
+            }
+        }
+        this.mapTarget.classList.toggle('app-pzm-no-basemap', opacity === 0);
+        this.updateViewOutputs();
+    }
+
+    updateViewOutputs() {
+        if (!this.hasViewPanelTarget) {
+            return;
+        }
+        this.viewPanelTarget.querySelectorAll('[data-view-output="basemapOpacity"]').forEach((output) => {
+            output.textContent = `${this.view.basemapOpacity} %`;
+        });
+    }
+
+    syncViewPanel() {
+        if (!this.hasViewPanelTarget) {
+            return;
+        }
+        this.viewPanelTarget.querySelectorAll('[data-view-option]').forEach((input) => {
+            const value = this.view[input.dataset.viewOption];
+            if (input.type === 'checkbox') {
+                input.checked = Boolean(value);
+            } else {
+                input.value = value;
+            }
+        });
+        this.updateViewOutputs();
+    }
+
+    toggleViewPanel(event, force = undefined) {
+        if (!this.hasViewPanelTarget) {
+            return;
+        }
+        const open = force ?? this.viewPanelTarget.hidden;
+        this.viewPanelTarget.hidden = !open;
+        this.viewTarget.querySelector('[aria-controls]')?.setAttribute('aria-expanded', String(open));
+    }
+
+    changeView(event) {
+        const input = event.currentTarget;
+        const option = input.dataset.viewOption;
+        this.view[option] = input.type === 'checkbox' ? input.checked : (input.type === 'range' ? Number(input.value) : input.value);
+        try {
+            window.localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify(this.view));
+        } catch (e) {
+            // ohne Speicher: gilt nur bis zum Neuladen
+        }
+        if (option === 'basemapOpacity') {
+            this.applyBasemapOpacity();
+        } else if (option === 'borders') {
+            this.restyle();
+        } else if (option === 'valueLabels') {
+            this.toggleLabels();
+        } else if (option === 'plzLabels') {
+            this.renderPlzLabels();
         }
     }
 

@@ -27,6 +27,11 @@
                             {% if user.email == app.user.userIdentifier %}
                                 <span class="badge text-bg-secondary ms-1">Sie</span>
                             {% endif %}
+                            {% if user.locked %}
+                                <span class="badge text-bg-danger ms-1" title="Zu viele Fehlversuche bei der Anmeldung">gesperrt bis {{ user.lockedUntil|date('H:i') }} Uhr</span>
+                            {% elseif user.failedLogins > 0 %}
+                                <span class="badge text-bg-warning ms-1" title="Falsche Passwörter in Folge seit der letzten Anmeldung">{{ user.failedLogins }} Fehlversuch{{ user.failedLogins > 1 ? 'e' }}</span>
+                            {% endif %}
                         </td>
                         <td>
                             {% for role in user.assignedRoles %}
@@ -36,6 +41,12 @@
                             {% endfor %}
                         </td>
                         <td class="text-end">
+                            {% if user.locked or user.failedLogins > 0 %}
+                                <form class="d-inline" method="post" action="{{ path('app_authentication_user_unlock', {id: user.id}|merge(users.params)) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                                    <button class="btn btn-outline-warning btn-sm" type="submit">Entsperren</button>
+                                </form>
+                            {% endif %}
                             <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_authentication_user_edit', {id: user.id}|merge(users.params)) }}">Bearbeiten</a>
                             {% if user.email != app.user.userIdentifier %}
                                 <a class="btn btn-outline-primary btn-sm" href="{{ path('app_dashboard', {_switch_user: user.email}) }}" data-turbo="false" data-turbo-prefetch="false">Reinschalten</a>

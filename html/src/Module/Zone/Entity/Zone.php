@@ -13,6 +13,10 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'szon_zone')]
 #[ORM\Index(name: 'idx_szon_zone_lookup', columns: ['zon_ztyid', 'zon_cntcode', 'zon_valid_from'])]
 #[ORM\Index(name: 'idx_szon_zone_country', columns: ['zon_cntcode'])]
+// Alle Versionen liegen in dieser Tabelle; fast jede Abfrage wählt zuerst den Stand (zon_valid_to, NULL = aktuell).
+// Mit der Version vorne liest eine Abfrage nur die Zeilen ihres Standes – unabhängig davon, wie viele Versionen es gibt.
+#[ORM\Index(name: 'idx_szon_zone_version', columns: ['zon_valid_to', 'zon_ztyid', 'zon_cntcode', 'zon_zip_from'])]
+#[ORM\Index(name: 'idx_szon_zone_version_plz', columns: ['zon_valid_to', 'zon_cntcode', 'zon_zip_from'])]
 class Zone
 {
     public const DEFAULT_VALID_FROM = '2001-01-01';

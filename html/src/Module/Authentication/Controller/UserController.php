@@ -151,6 +151,23 @@ final class UserController extends AbstractListController
         return $this->redirectToList('app_authentication_user_index', $request);
     }
 
+    /** Anmeldesperre (zu viele Fehlversuche) vorzeitig aufheben. */
+    #[Route('/{id}/unlock', name: 'app_authentication_user_unlock', requirements: ['id' => '\d+'], methods: ['POST'])]
+    public function unlock(Request $request, int $id): Response
+    {
+        if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
+        }
+
+        $user = $this->findUserOrFail($id);
+        $user->resetLoginLock();
+        $this->entityManager->flush();
+
+        $this->addFlash('success', sprintf('Die Anmeldesperre für %s wurde aufgehoben.', $user->getEmail()));
+
+        return $this->redirectToList('app_authentication_user_index', $request);
+    }
+
     private function findUserOrFail(int $id): User
     {
         $user = $this->entityManager->find(User::class, $id);
