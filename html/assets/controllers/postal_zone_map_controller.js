@@ -9,6 +9,14 @@ const NONE = '#c4c8cc';
 const MIXED = '#5c636a';
 const LABEL_MIN_ZOOM = 7;
 const HOUR_COLORS = { 24: '#2f9e44', 48: '#f59f00', 72: '#e8590c' };
+const PLZ_LABEL_MIN_ZOOM = 10;
+const VIEW_STORAGE_KEY = 'osl.postalZoneMap.view';
+const BORDER_WEIGHTS = { off: 0, thin: 0.3, normal: 0.6, thick: 1.2 };
+const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende';
+/** Hintergrundkarte: OpenStreetMap in Originalfarben (ohne API-Key). Der Regler blendet sie bis „ohne Hintergrund“ aus. */
+const BASEMAPS = {
+    osm: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', options: { attribution: OSM_ATTRIBUTION } },
+};
 const SET_COLORS = ['#d6336c', '#7048e8', '#1c7ed6', '#0ca678', '#f08c00', '#ae3ec9', '#e03131', '#3bc9db', '#94d82d', '#845ef7'];
 
 /** Felder der Karte: Schlüssel in den Daten (data.json) und Bezeichnung. */
@@ -36,7 +44,7 @@ const splitProducts = (value) => (value ? String(value).split('|') : []);
 export default class extends Controller {
     static targets = ['map', 'status', 'tools', 'message', 'colorBy', 'legend', 'legendFilter', 'ranges', 'selectionSummary', 'chips',
         'zoomButton', 'clearButton', 'form', 'fieldset', 'products', 'applyButton', 'discardButton', 'changeSummary',
-        'undoButton', 'redoButton', 'history', 'layout', 'fullscreenButton', 'listLink', 'footer'];
+        'undoButton', 'redoButton', 'history', 'layout', 'fullscreenButton', 'listLink', 'footer', 'view', 'viewPanel'];
 
     static values = { areasUrl: String, dataUrl: String, applyUrl: String, restoreUrl: String, listUrl: String, canEdit: Boolean, csrf: String };
 
@@ -53,13 +61,19 @@ export default class extends Controller {
         this.busy = false;
 
         this.map = L.map(this.mapTarget, { preferCanvas: true, zoomSnap: 0.5, boxZoom: false }).setView([51.2, 10.4], 6);
-        this.tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 18,
-            referrerPolicy: 'strict-origin-when-cross-origin',
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende',
-        }).addTo(this.map);
+        this.view = this.loadView();
+        this.applyBasemap();
         this.labels = L.layerGroup();
+        this.plzLabels = L.layerGroup();
         this.map.on('zoomend', () => this.toggleLabels());
+        this.map.on('moveend', () => this.renderPlzLabels());
+        this.syncViewPanel();
+        this.onDocumentClick = (event) => {
+            if (this.hasViewTarget && !this.viewTarget.contains(event.target)) {
+                this.toggleViewPanel(null, false);
+            }
+        };
+        document.addEventListener('click', this.onDocumentClick);
         this.installPointerHandlers();
 
         this.onKeydown = (event) => this.keydown(event);
@@ -84,6 +98,7 @@ export default class extends Controller {
             this.setData(data);
             this.showAreas(areas);
             this.refresh();
+            this.renderPlzLabels();
             this.setStatus('');
             const withoutArea = Object.keys(this.mapData.postalCodes).filter((plz) => !this.layers.has(plz));
             if (withoutArea.length > 0 && this.hasFooterTarget) {
@@ -99,6 +114,7 @@ export default class extends Controller {
             return;
         }
         document.removeEventListener('keydown', this.onKeydown);
+        document.removeEventListener('click', this.onDocumentClick);
         window.removeEventListener('beforeunload', this.onBeforeUnload);
         document.removeEventListener('turbo:before-visit', this.onBeforeVisit);
         this.mapTarget.removeEventListener('pointerdown', this.onPointerDown, true);
@@ -169,13 +185,16 @@ export default class extends Controller {
             return { color: '#e9ecef', weight: 0.3, fillColor: '#adb5bd', fillOpacity: 0.12 };
         }
         const selected = this.selection.has(plz);
-        const { color } = this.colorFor(plz);
+        const { color, override } = this.colorFor(plz);
+        const border = BORDER_WEIGHTS[this.view?.borders] ?? BORDER_WEIGHTS.normal;
         return {
-            color: selected ? '#000000' : '#ffffff',
-            weight: selected ? 2.2 : 0.6,
+            // Übersteuerte Abholgebiete: dunkler, gestrichelter Rand.
+            color: selected ? '#000000' : (override ? '#212529' : '#ffffff'),
+            weight: selected ? 2.2 : (override ? Math.max(1.6, border) : border),
+            stroke: selected || override || border > 0,
             fillColor: color,
             fillOpacity: selected ? 0.85 : (this.selection.size > 0 ? 0.45 : 0.6),
-            dashArray: null,
+            dashArray: override && !selected ? '4 3' : null,
         };
     }
 
@@ -202,20 +221,25 @@ export default class extends Controller {
                 return '<em>je Ort unterschiedlich</em>';
             }
             const id = entry[key];
+            if (id === null && key === 'p' && entry.d !== null && !mixed('d')) {
+                // Kein eigener Abholpartner: es gilt das Verteilergebiet Zustellung.
+                return `<span class="text-body-secondary">gleich wie Zustellung (${escapeHtml(this.partnerLabel(entry.d))})</span>`;
+            }
             if (id === null) {
-                return '<span class="text-body-secondary">–</span>';
+                return `<span class="text-body-secondary">${key === 'p' ? 'gleich wie Zustellung' : '–'}</span>`;
             }
             const p = this.partnersById.get(id);
             return `<span class="app-map-swatch" style="background:${p?.color ?? NONE}"></span>${escapeHtml(this.partnerLabel(id))} ${escapeHtml(p?.name ?? '')}`;
         };
         const hours = (key) => (mixed(key) ? '<em>unterschiedlich</em>' : (entry[key] === null ? '–' : `${entry[key]} Std.`));
-        const products = mixed('pr') ? '<em>unterschiedlich</em>' : (entry.pr ? escapeHtml(entry.pr) : '–');
+        const ownProducts = this.activeProducts(entry.pr);
+        const products = mixed('pr') ? '<em>unterschiedlich</em>' : (ownProducts ? escapeHtml(ownProducts) : '–');
         const partnerExcluded = entry.d !== null && !mixed('d') ? (this.partnersById.get(entry.d)?.excluded ?? []) : [];
         const orte = entry.o.length > 3 ? `${entry.o.slice(0, 3).join(', ')} … (${entry.o.length} Orte)` : entry.o.join(', ');
         return `<div class="app-pzm-tooltip"><strong>${escapeHtml(plz)}</strong> ${escapeHtml(orte)}${entry.e ? ' <span class="badge text-bg-warning">geändert</span>' : ''}${this.selection.has(plz) ? ' <span class="badge text-bg-dark">ausgewählt</span>' : ''}
             <table><tr><th>Zustellung</th><td>${partner('d')}</td></tr>
             <tr><th>Abholung</th><td>${partner('p')}</td></tr>
-            <tr><th>Laufzeit</th><td>${hours('dh')} / Abh. ${hours('ph')}</td></tr>
+            <tr><th>Laufzeit</th><td>${hours('dh')} / Abh. ${entry.ph === null && !mixed('ph') ? '<span class="text-body-secondary">wie Zustellung</span>' : hours('ph')}</td></tr>
             <tr><th>Ausschluss</th><td>${products}${partnerExcluded.length ? ` <span class="text-body-secondary">(Partner: ${escapeHtml(partnerExcluded.join('|'))})</span>` : ''}</td></tr>
             ${entry.km !== null ? `<tr><th>Entfernung</th><td>${entry.km} km</td></tr>` : ''}</table></div>`;
     }
@@ -232,14 +256,20 @@ export default class extends Controller {
         this.layers.forEach((layer, plz) => {
             const entry = this.entry(plz);
             const center = layer.feature.properties.c;
-            if (!entry || entry[key] === null || entry.m.includes(key) || !center) {
+            if (!entry || entry.m.includes(key) || !center) {
                 return;
             }
-            const sum = sums.get(entry[key]) ?? { lat: 0, lng: 0, n: 0 };
+            // Abholung ohne Übersteuerung: Kürzel des Zustellgebiets.
+            const inherit = key === 'p' && entry.p === null;
+            const id = inherit ? (entry.m.includes('d') ? null : entry.d) : entry[key];
+            if (id === null) {
+                return;
+            }
+            const sum = sums.get(id) ?? { lat: 0, lng: 0, n: 0 };
             sum.lat += center[0];
             sum.lng += center[1];
             sum.n += 1;
-            sums.set(entry[key], sum);
+            sums.set(id, sum);
         });
         sums.forEach((sum, id) => {
             L.marker([sum.lat / sum.n, sum.lng / sum.n], {
@@ -253,11 +283,138 @@ export default class extends Controller {
 
     toggleLabels() {
         const field = this.colorBy();
-        const visible = this.map.getZoom() >= LABEL_MIN_ZOOM && (field === 'deliveryPartner' || field === 'pickupPartner');
+        const visible = this.view.valueLabels && this.map.getZoom() >= LABEL_MIN_ZOOM && (field === 'deliveryPartner' || field === 'pickupPartner');
         if (visible && !this.map.hasLayer(this.labels)) {
             this.labels.addTo(this.map);
         } else if (!visible && this.map.hasLayer(this.labels)) {
             this.labels.remove();
+        }
+    }
+
+    /** PLZ-Nummern nur ab PLZ_LABEL_MIN_ZOOM und nur im sichtbaren Ausschnitt (sonst zu viele). */
+    renderPlzLabels() {
+        if (!this.plzLabels) {
+            return;
+        }
+        this.plzLabels.clearLayers();
+        if (!this.view.plzLabels || this.map.getZoom() < PLZ_LABEL_MIN_ZOOM) {
+            this.plzLabels.remove();
+            return;
+        }
+        const bounds = this.map.getBounds();
+        this.layers.forEach((layer, plz) => {
+            const center = layer.feature.properties.c;
+            if (center && bounds.contains(center)) {
+                L.marker(center, {
+                    interactive: false,
+                    keyboard: false,
+                    icon: L.divIcon({ className: 'app-map-label app-pzm-plz-label', html: escapeHtml(plz), iconSize: null }),
+                }).addTo(this.plzLabels);
+            }
+        });
+        if (!this.map.hasLayer(this.plzLabels)) {
+            this.plzLabels.addTo(this.map);
+        }
+    }
+
+    // --- Darstellung (Hintergrundkarte, Grenzen, Beschriftung) ------------------------
+
+    loadView() {
+        const defaults = { basemap: 'osm', basemapOpacity: 100, borders: 'normal', valueLabels: true, plzLabels: false };
+        try {
+            const stored = JSON.parse(window.localStorage.getItem(VIEW_STORAGE_KEY) ?? '{}');
+            const view = { ...defaults, ...stored };
+            if (view.basemap === 'none') {
+                // frühere Auswahl „Ohne Hintergrund“ = Regler auf 0
+                view.basemap = 'osm';
+                view.basemapOpacity = 0;
+            }
+            if (!BASEMAPS[view.basemap]) {
+                view.basemap = defaults.basemap;
+            }
+            view.basemapOpacity = Math.min(100, Math.max(0, Number(view.basemapOpacity) || 0));
+            return view;
+        } catch (e) {
+            return defaults;
+        }
+    }
+
+    applyBasemap() {
+        if (this.tiles) {
+            this.tiles.remove();
+            this.tiles = null;
+        }
+        // Regler auf 0 = ohne Hintergrund: dann gar keine Kacheln laden.
+        const basemap = this.view.basemapOpacity > 0 ? BASEMAPS[this.view.basemap] : null;
+        this.mapTarget.classList.toggle('app-pzm-no-basemap', !basemap);
+        if (basemap) {
+            this.tiles = L.tileLayer(basemap.url, {
+                maxZoom: 18, referrerPolicy: 'strict-origin-when-cross-origin', opacity: this.view.basemapOpacity / 100, ...basemap.options,
+            }).addTo(this.map);
+        }
+    }
+
+    applyBasemapOpacity() {
+        if (this.tiles && this.view.basemapOpacity > 0) {
+            this.tiles.setOpacity(this.view.basemapOpacity / 100);
+        } else {
+            this.applyBasemap();
+        }
+        this.updateViewOutputs();
+    }
+
+    updateViewOutputs() {
+        if (!this.hasViewPanelTarget) {
+            return;
+        }
+        this.viewPanelTarget.querySelectorAll('[data-view-output="basemapOpacity"]').forEach((output) => {
+            output.textContent = `${this.view.basemapOpacity} %`;
+        });
+    }
+
+    syncViewPanel() {
+        if (!this.hasViewPanelTarget) {
+            return;
+        }
+        this.viewPanelTarget.querySelectorAll('[data-view-option]').forEach((input) => {
+            const value = this.view[input.dataset.viewOption];
+            if (input.type === 'checkbox') {
+                input.checked = Boolean(value);
+            } else {
+                input.value = value;
+            }
+        });
+        this.updateViewOutputs();
+    }
+
+    toggleViewPanel(event, force = undefined) {
+        if (!this.hasViewPanelTarget) {
+            return;
+        }
+        const open = force ?? this.viewPanelTarget.hidden;
+        this.viewPanelTarget.hidden = !open;
+        this.viewTarget.querySelector('[aria-controls]')?.setAttribute('aria-expanded', String(open));
+    }
+
+    changeView(event) {
+        const input = event.currentTarget;
+        const option = input.dataset.viewOption;
+        this.view[option] = input.type === 'checkbox' ? input.checked : (input.type === 'range' ? Number(input.value) : input.value);
+        try {
+            window.localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify(this.view));
+        } catch (e) {
+            // ohne Speicher: gilt nur bis zum Neuladen
+        }
+        if (option === 'basemap') {
+            this.applyBasemap();
+        } else if (option === 'basemapOpacity') {
+            this.applyBasemapOpacity();
+        } else if (option === 'borders') {
+            this.restyle();
+        } else if (option === 'valueLabels') {
+            this.toggleLabels();
+        } else if (option === 'plzLabels') {
+            this.renderPlzLabels();
         }
     }
 
@@ -294,12 +451,40 @@ export default class extends Controller {
             return { key: '*', label: 'je Ort unterschiedlich', color: MIXED };
         }
         const value = entry[key];
+        if (field === 'pickupPartner') {
+            // Wirksames Abholgebiet: ohne Übersteuerung gilt das Verteilergebiet Zustellung.
+            if (value !== null) {
+                const partner = this.partnersById.get(value);
+                return { key: `p:${value}`, label: `${this.partnerLabel(value)} ${partner?.name ?? ''} – Abholung übersteuert`, color: partner?.color ?? NONE, partnerId: value, override: true };
+            }
+            if (entry.m.includes('d')) {
+                return { key: '*', label: 'je Ort unterschiedlich', color: MIXED };
+            }
+            if (entry.d === null) {
+                return { key: 'null', label: 'ohne Verteilergebiet', color: '#fa5252' };
+            }
+            const partner = this.partnersById.get(entry.d);
+            return { key: String(entry.d), label: `${this.partnerLabel(entry.d)} ${partner?.name ?? ''}`, color: partner?.color ?? NONE, partnerId: entry.d };
+        }
         if (field === 'deliveryPartner' || field === 'pickupPartner') {
             if (value === null) {
-                return { key: 'null', label: field === 'pickupPartner' ? 'kein Abholpartner (wie Zustellung)' : 'ohne Verteilergebiet', color: field === 'pickupPartner' ? NONE : '#fa5252' };
+                return { key: 'null', label: field === 'pickupPartner' ? 'gleich wie Verteilergebiet Zustellung' : 'ohne Verteilergebiet', color: field === 'pickupPartner' ? NONE : '#fa5252' };
             }
             const partner = this.partnersById.get(value);
             return { key: String(value), label: `${this.partnerLabel(value)} ${partner?.name ?? ''}`, color: partner?.color ?? NONE, partnerId: value };
+        }
+        if (field === 'pickupHours') {
+            // Wirksame Laufzeit Abholung: ohne Übersteuerung gilt die Laufzeit Zustellung.
+            if (value !== null) {
+                return { key: `p:${value}`, label: `${value} Std. – Abholung übersteuert`, color: HOUR_COLORS[value] ?? '#7048e8', sort: value + 0.5, override: true };
+            }
+            if (entry.m.includes('dh')) {
+                return { key: '*', label: 'je Ort unterschiedlich', color: MIXED };
+            }
+            if (entry.dh === null) {
+                return { key: 'null', label: 'ohne Laufzeit', color: '#fa5252' };
+            }
+            return { key: String(entry.dh), label: `${entry.dh} Std.`, color: HOUR_COLORS[entry.dh] ?? '#7048e8', sort: entry.dh };
         }
         if (field === 'deliveryHours' || field === 'pickupHours') {
             if (value === null) {
@@ -307,7 +492,14 @@ export default class extends Controller {
             }
             return { key: String(value), label: `${value} Std.`, color: HOUR_COLORS[value] ?? '#7048e8', sort: value };
         }
-        return this.setColor(value);
+        // Produktausschluss: nur aktive Produkte (deaktivierte bleiben gespeichert, werden aber nicht gezeigt).
+        return this.setColor(field === 'products' ? this.activeProducts(value) : value);
+    }
+
+    /** Produktcodes "A|B" auf aktive Produkte beschränkt (this.products enthält nur aktive). */
+    activeProducts(value) {
+        const own = new Set(splitProducts(value));
+        return this.products.filter((product) => own.has(product.code)).map((product) => product.code).join('|');
     }
 
     /** Farbe je Kombination ausgeschlossener Produkte (leer = keine). */
@@ -741,7 +933,7 @@ export default class extends Controller {
             if (entry.m.includes(key)) {
                 label = 'je Ort versch.';
             } else if (entry[key] === null) {
-                label = 'leer';
+                label = field.startsWith('pickup') ? 'wie Zustellung' : 'leer';
             } else if (field.endsWith('Partner')) {
                 label = this.partnerLabel(entry[key]);
             } else {
@@ -783,21 +975,37 @@ export default class extends Controller {
                 if (document.activeElement !== input) {
                     input.value = shown === MIXED_VALUE || shown === null ? '' : this.partnerLabel(shown);
                 }
-                input.placeholder = shown === MIXED_VALUE ? 'unterschiedlich – Partner wählen …' : (touched ? 'Gebiet wird gelöst' : 'kein Partner – wählen …');
+                input.placeholder = shown === MIXED_VALUE
+                    ? 'unterschiedlich – Partner wählen …'
+                    : (field === 'pickupPartner'
+                        ? 'gleich wie Verteilergebiet Zustellung'
+                        : (touched ? 'Gebiet wird gelöst' : 'kein Partner – wählen …'));
                 this.updatePartnerSwatch(field, shown);
             } else if (!touched && document.activeElement !== input) {
                 input.value = value === MIXED_VALUE || value === null ? '' : String(value);
             }
             if (!field.endsWith('Partner')) {
-                input.placeholder = value === MIXED_VALUE ? 'unterschiedlich' : 'leer';
+                input.placeholder = value === MIXED_VALUE ? 'unterschiedlich' : (field === 'pickupHours' ? 'gleich wie Laufzeit Zustellung' : 'leer');
             }
             if (touched) {
                 const edit = this.edits.get(field);
                 hint.innerHTML = edit === null
-                    ? `<span class="text-danger-emphasis">wird geleert</span> · vorher: ${escapeHtml(this.distribution(field))}`
+                    ? `<span class="text-danger-emphasis">${field.startsWith('pickup') ? 'wird „gleich wie Zustellung“' : 'wird geleert'}</span> · vorher: ${escapeHtml(this.distribution(field))}`
                     : `<span class="text-warning-emphasis">wird gesetzt</span> · vorher: ${escapeHtml(this.distribution(field))}`;
             } else {
                 hint.textContent = value === MIXED_VALUE ? this.distribution(field) : '';
+            }
+            if (field === 'pickupPartner' && (touched ? this.edits.get(field) : value) === null) {
+                // Ohne eigenen Abholpartner gilt das Verteilergebiet Zustellung: zeigen, welches das ist.
+                const delivery = this.edits.has('deliveryPartner') ? this.edits.get('deliveryPartner') : common.deliveryPartner;
+                const text = delivery === MIXED_VALUE ? this.distribution('deliveryPartner') : (delivery === null ? 'kein Partner' : this.partnerLabel(delivery));
+                hint.insertAdjacentHTML('beforeend', `${hint.innerHTML ? '<br>' : ''}<span class="text-body-secondary">Es gilt das Verteilergebiet Zustellung: ${escapeHtml(text)}</span>`);
+            }
+            if (field === 'pickupHours' && (touched ? this.edits.get(field) : value) === null) {
+                // Ohne eigene Laufzeit Abholung gilt die Laufzeit Zustellung.
+                const delivery = this.edits.has('deliveryHours') ? this.edits.get('deliveryHours') : common.deliveryHours;
+                const text = delivery === MIXED_VALUE ? this.distribution('deliveryHours') : (delivery === null ? 'keine' : `${delivery} Std.`);
+                hint.insertAdjacentHTML('beforeend', `${hint.innerHTML ? '<br>' : ''}<span class="text-body-secondary">Es gilt die Laufzeit Zustellung: ${escapeHtml(text)}</span>`);
             }
             if (field === 'deliveryPartner') {
                 const id = touched ? this.edits.get(field) : (value === MIXED_VALUE ? null : value);
@@ -850,7 +1058,7 @@ export default class extends Controller {
                     parts.push(`Ausschluss ${items.join(' ')}`);
                 }
             } else if (value === null) {
-                parts.push(`${FIELDS[field].short} leeren`);
+                parts.push(field === 'pickupPartner' ? 'Abholung = wie Zustellung' : field === 'pickupHours' ? 'LZ Abholung = wie Zustellung' : `${FIELDS[field].short} leeren`);
             } else {
                 parts.push(`${FIELDS[field].short} = ${field.endsWith('Partner') ? this.partnerLabel(value) : `${value} Std.`}`);
             }
@@ -1049,7 +1257,7 @@ export default class extends Controller {
             .sort((a, b) => (a.rank - b.rank) || (filter === '' ? b.count - a.count : 0) || (b.partner.active - a.partner.active)
                 || this.partnerLabel(a.partner.id).localeCompare(this.partnerLabel(b.partner.id), 'de'))
             .map(({ partner }) => ({ id: partner.id, partner, count: counts.get(partner.id) ?? 0 }));
-        const items = filter === '' || 'leer gebiet lösen ohne'.includes(filter) ? [{ id: null, partner: null, count: counts.get(null) ?? 0 }] : [];
+        const items = filter === '' || (field === 'pickupPartner' ? 'gleich wie zustellung leer' : 'leer gebiet lösen ohne').includes(filter) ? [{ id: null, partner: null, count: counts.get(null) ?? 0 }] : [];
         return items.concat(partners);
     }
 
@@ -1072,7 +1280,7 @@ export default class extends Controller {
                 const count = item.count > 0 ? `<span class="app-pzm-partner-count" title="${number(item.count)} der ausgewählten PLZ haben diesen Wert">${number(item.count)}</span>` : '';
                 if (!item.partner) {
                     return `<div class="${classes} app-pzm-partner-none" role="option" id="pzm-${field}-opt-${index}" aria-selected="${selected}" data-index="${index}">
-                        <span class="app-pzm-partner-x">✕</span><span class="app-pzm-partner-name">Gebiet lösen (kein Partner)</span>${count}</div>`;
+                        ${field === 'pickupPartner' ? '<span class="app-pzm-partner-x text-body-secondary">=</span>' : '<span class="app-pzm-partner-x">✕</span>'}<span class="app-pzm-partner-name">${field === 'pickupPartner' ? 'Gleich wie Verteilergebiet Zustellung' : 'Gebiet lösen (kein Partner)'}</span>${count}</div>`;
                 }
                 return `<div class="${classes}" role="option" id="pzm-${field}-opt-${index}" aria-selected="${selected}" data-index="${index}">
                     <span class="app-map-swatch" style="background:${item.partner.color}"></span>

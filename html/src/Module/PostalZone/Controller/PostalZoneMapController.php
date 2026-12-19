@@ -29,9 +29,17 @@ final class PostalZoneMapController extends AbstractController
     #[Route('', name: 'app_postal_zone_map', methods: ['GET'])]
     public function index(Connection $connection): Response
     {
+        // Ohne geholte Daten gibt es nichts zu bearbeiten: zurück zur Liste (dort "Daten holen").
+        $rowCount = (int) $connection->fetchOne('SELECT COUNT(*) FROM spzo_postal_zone WHERE pzo_cntcode = ?', [PostalZoneMapEditor::COUNTRY]);
+        if (0 === $rowCount) {
+            $this->addFlash('info', 'Die Karte steht zur Verfügung, sobald die PLZ-Zuordnung für Deutschland mit „Daten holen“ geladen ist.');
+
+            return $this->redirectToRoute('app_postal_zone_index');
+        }
+
         return $this->render('postal_zone/map.html.twig', [
             'canEdit' => $this->isGranted(PostalZoneController::EDIT_ROLE),
-            'rowCount' => (int) $connection->fetchOne('SELECT COUNT(*) FROM spzo_postal_zone WHERE pzo_cntcode = ?', [PostalZoneMapEditor::COUNTRY]),
+            'rowCount' => $rowCount,
             'areaCount' => (int) $connection->fetchOne('SELECT COUNT(*) FROM sgeo_postal_area WHERE gpa_cntcode = ?', [PostalZoneMapEditor::COUNTRY]),
         ]);
     }

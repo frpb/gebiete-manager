@@ -342,13 +342,13 @@ final class ZoneController extends AbstractListController
     }
 
     /**
-     * Vorschläge für das Produkt-Feld (Produktausschluss): alle Produkte der Produktliste.
+     * Vorschläge für das Produkt-Feld (Produktausschluss): nur aktive Produkte der Produktliste.
      *
      * @return list<Product>
      */
     private function findProductOptions(): array
     {
-        return $this->entityManager->getRepository(Product::class)->findBy([], ['sortOrder' => 'ASC', 'code' => 'ASC']);
+        return $this->entityManager->getRepository(Product::class)->findBy(['active' => true], ['sortOrder' => 'ASC', 'code' => 'ASC']);
     }
 
     /**

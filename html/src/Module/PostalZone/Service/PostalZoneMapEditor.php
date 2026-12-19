@@ -47,7 +47,7 @@ final class PostalZoneMapEditor
                 'code' => (string) $row['prd_code'],
                 'name' => (string) ($row['prd_name'] ?? ''),
                 'active' => (bool) $row['prd_active'],
-            ], $this->connection->fetchAllAssociative('SELECT prd_code, prd_name, prd_active FROM sprd_product ORDER BY prd_sort, prd_code')),
+            ], $this->connection->fetchAllAssociative('SELECT prd_code, prd_name, prd_active FROM sprd_product WHERE prd_active = 1 ORDER BY prd_sort, prd_code')),
             'rows' => count($rows),
         ];
     }

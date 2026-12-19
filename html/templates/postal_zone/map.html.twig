@@ -61,6 +61,38 @@
                                     title="Pipette (P)&#10;Klick auf eine PLZ übernimmt ihre Werte ins Formular · Tipp: Alt+Klick geht immer">💧</button>
                         {% endif %}
                     </div>
+                    {# Darstellung: Hintergrundkarte, Grenzlinien, Beschriftung (wird im Browser gemerkt) #}
+                    <div class="app-pzm-view" data-postal-zone-map-target="view">
+                        <button type="button" class="btn btn-light btn-sm shadow-sm" data-action="postal-zone-map#toggleViewPanel"
+                                aria-expanded="false" aria-controls="pzm-view-panel" title="Darstellung der Karte">🗺 Darstellung</button>
+                        <div class="app-pzm-view-panel card shadow" id="pzm-view-panel" data-postal-zone-map-target="viewPanel" hidden>
+                            <div class="card-body p-2 small">
+                                <label class="form-label small fw-semibold mb-0" for="pzm-basemap-opacity">Hintergrundkarte <span class="fw-normal text-body-secondary">(OpenStreetMap)</span></label>
+                                <input type="range" class="form-range" id="pzm-basemap-opacity" min="0" max="100" step="5"
+                                       data-view-option="basemapOpacity" data-action="input->postal-zone-map#changeView"
+                                       aria-describedby="pzm-basemap-opacity-scale">
+                                <div class="d-flex justify-content-between text-body-secondary mb-2" id="pzm-basemap-opacity-scale" style="font-size: .7rem">
+                                    <span>ohne Hintergrund</span><span data-view-output="basemapOpacity"></span><span>volle Karte</span>
+                                </div>
+                                <label class="form-label small fw-semibold mb-1" for="pzm-borders">PLZ-Grenzen</label>
+                                <select class="form-select form-select-sm mb-2" id="pzm-borders" data-view-option="borders" data-action="postal-zone-map#changeView">
+                                    <option value="off">ausblenden</option>
+                                    <option value="thin">dünn</option>
+                                    <option value="normal">normal</option>
+                                    <option value="thick">kräftig</option>
+                                </select>
+                                <div class="fw-semibold mb-1">Beschriftung</div>
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" id="pzm-label-values" data-view-option="valueLabels" data-action="change->postal-zone-map#changeView">
+                                    <label class="form-check-label" for="pzm-label-values">Partnerkürzel <span class="text-body-secondary">(bei Färbung nach Verteilergebiet)</span></label>
+                                </div>
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" id="pzm-label-plz" data-view-option="plzLabels" data-action="change->postal-zone-map#changeView">
+                                    <label class="form-check-label" for="pzm-label-plz">PLZ-Nummern <span class="text-body-secondary">(beim Hineinzoomen)</span></label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <aside class="app-map-sidebar app-pzm-sidebar card">

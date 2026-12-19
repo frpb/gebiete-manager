@@ -16,11 +16,13 @@
                 {% if canEdit %}Doppelklick auf eine Zeile zum Bearbeiten.{% endif %}
             </p>
         </div>
-        {# Umschalter Liste / Karte (Karte: nur Deutschland) #}
-        <div class="btn-group" role="group" aria-label="Ansicht">
-            <span class="btn btn-secondary btn-sm active" aria-current="page">Liste</span>
-            <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_postal_zone_map') }}" data-turbo="false" title="PLZ-Zuordnung Deutschland auf der Karte bearbeiten">{{ icons.icon('layers') }} Karte</a>
-        </div>
+        {# Umschalter Liste / Karte (Karte: nur Deutschland, erst wenn Daten für DE geholt wurden) #}
+        {% if status|filter(entry => entry.country == 'DE' and entry.rows > 0)|length > 0 %}
+            <div class="btn-group" role="group" aria-label="Ansicht">
+                <span class="btn btn-secondary btn-sm active" aria-current="page">Liste</span>
+                <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_postal_zone_map') }}" data-turbo="false" title="PLZ-Zuordnung Deutschland auf der Karte bearbeiten">{{ icons.icon('layers') }} Karte</a>
+            </div>
+        {% endif %}
     </div>
 
     {% if status is not empty %}
@@ -64,7 +66,19 @@
             </div>
             <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-take-over') }}">
             <button class="btn btn-danger btn-sm" type="submit"{{ takeoverCountries is empty ? ' disabled title="Es sind noch keine Postleitzahlen importiert."' }}>Daten holen</button>
+            {% if status is not empty %}
+                {# Daten verwerfen: PLZ-Zuordnung komplett leeren (eigenes Formular, per form-Attribut hier angezeigt). #}
+                <button class="btn btn-outline-danger btn-sm" type="submit" form="postal-zone-clear-form"
+                        title="PLZ-Zuordnung komplett leeren (alle Länder); die Zonen bleiben unverändert">Daten verwerfen</button>
+            {% endif %}
         </form>
+        {% if status is not empty %}
+            <form id="postal-zone-clear-form" method="post" action="{{ path('app_postal_zone_clear') }}" hidden
+                  data-turbo-confirm="Die PLZ-Zuordnung wird komplett geleert (alle Länder, {{ status|reduce((sum, entry) => sum + entry.rows, 0)|number_format(0, ',', '.') }} Zeilen). Von Hand geänderte Werte, die noch nicht mit „Daten schreiben“ in die Zonen übernommen wurden, gehen verloren. Die Zonen selbst bleiben unverändert. Fortfahren?"
+                  data-confirm-title="Daten verwerfen" data-confirm-button="Daten verwerfen" data-confirm-variant="danger">
+                <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-clear') }}">
+            </form>
+        {% endif %}
 
         {# Rückweg: PLZ-Zuordnung → aktuelle Zonen (gültig bis leer), je Zonentyp ersetzt (PostalZoneWriter). #}
         <form class="card card-body d-flex flex-row flex-wrap align-items-end gap-3 mb-4" method="post" action="{{ path('app_postal_zone_write') }}"

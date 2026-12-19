@@ -175,6 +175,26 @@ final class PostalZoneController extends AbstractListController
         return $this->redirectToRoute('app_postal_zone_index', array_filter(['country' => $country]));
     }
 
+    /**
+     * "Daten verwerfen": leert die PLZ-Zuordnung komplett (alle Länder, auch von Hand geänderte Zeilen), damit sie bei
+     * Bedarf mit "Daten holen" neu aufgebaut werden kann. Die Zonen selbst bleiben unverändert.
+     */
+    #[IsGranted(self::EDIT_ROLE)]
+    #[Route('/clear', name: 'app_postal_zone_clear', methods: ['POST'])]
+    public function clear(Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('postal-zone-clear', (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
+        }
+
+        $deleted = $this->writer->clearAll();
+        $this->addFlash('success', 0 === $deleted
+            ? 'Die PLZ-Zuordnung war bereits leer.'
+            : sprintf('PLZ-Zuordnung verworfen: %s Zeilen entfernt. Die Zonen sind unverändert – mit „Daten holen“ neu aufbauen.', number_format($deleted, 0, ',', '.')));
+
+        return $this->redirectToRoute('app_postal_zone_index');
+    }
+
     /** Alle von Hand geänderten Zeilen eines Landes wieder auf die Werte der aktuellen Zonen setzen. */
     #[IsGranted(self::EDIT_ROLE)]
     #[Route('/discard', name: 'app_postal_zone_discard', methods: ['POST'])]
@@ -405,7 +425,8 @@ final class PostalZoneController extends AbstractListController
             'distanceView' => $canEdit ? $this->distanceJobView() : null,
             // Auswahllisten für die Einzelbearbeitung und die Sammeländerung.
             'partnerOptions' => $canEdit ? $this->partnerOptions() : [],
-            'productOptions' => $canEdit ? $this->entityManager->getRepository(Product::class)->findBy([], ['sortOrder' => 'ASC', 'code' => 'ASC']) : [],
+            // Vorschläge für den Produktausschluss: nur aktive Produkte.
+            'productOptions' => $canEdit ? $this->entityManager->getRepository(Product::class)->findBy(['active' => true], ['sortOrder' => 'ASC', 'code' => 'ASC']) : [],
         ], new Response(status: $status));
     }
 

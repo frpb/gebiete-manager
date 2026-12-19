@@ -85,7 +85,8 @@ final class PartnerFormType extends AbstractType
                 'help' => 'Angehakte Produkte führt der Partner nicht.',
                 'class' => Product::class,
                 'choice_label' => 'label',
-                'query_builder' => static fn (ProductRepository $repository) => $repository->createQueryBuilder('pr')->orderBy('pr.sortOrder')->addOrderBy('pr.code'),
+                // Nur aktive Produkte zur Auswahl; Ausschlüsse deaktivierter Produkte bleiben erhalten (siehe POST_SUBMIT).
+                'query_builder' => static fn (ProductRepository $repository) => $repository->createQueryBuilder('pr')->where('pr.active = true')->orderBy('pr.sortOrder')->addOrderBy('pr.code'),
                 'multiple' => true,
                 'expanded' => true,
                 'required' => false,
@@ -118,6 +119,19 @@ final class PartnerFormType extends AbstractType
                 $partner->setDeliveryAddress(null);
             } elseif (null === $partner->getDeliveryAddress()) {
                 $form->get('deliveryAddress')->addError(new FormError('Bitte die Lieferadresse ausfüllen oder den Haken entfernen.'));
+            }
+        });
+
+        // Deaktivierte Produkte stehen nicht zur Auswahl; ein schon gespeicherter Ausschluss dafür bleibt trotzdem erhalten.
+        $inactiveExcluded = $partner instanceof Partner
+            ? array_values(array_filter($partner->getExcludedProducts()->toArray(), static fn (Product $product): bool => !$product->isActive()))
+            : [];
+        $builder->addEventListener(FormEvents::POST_SUBMIT, static function (FormEvent $event) use ($inactiveExcluded): void {
+            $data = $event->getData();
+            if ($data instanceof Partner) {
+                foreach ($inactiveExcluded as $product) {
+                    $data->addExcludedProduct($product);
+                }
             }
         });
     }
