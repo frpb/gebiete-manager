@@ -19,7 +19,8 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'spzo_postal_zone')]
-#[ORM\UniqueConstraint(name: 'uniq_spzo_postal_zone_place', columns: ['pzo_cntcode', 'pzo_plz', 'pzo_ort'])]
+// Jede PLZ je Land genau einmal (Orte zusammengefasst in pzo_ort), siehe Version20261224100000.
+#[ORM\UniqueConstraint(name: 'uniq_spzo_postal_zone_plz', columns: ['pzo_cntcode', 'pzo_plz'])]
 #[ORM\Index(name: 'idx_spzo_postal_zone_ort', columns: ['pzo_ort'])]
 class PostalZone
 {
