@@ -19,10 +19,12 @@
 {% endmacro %}
 
 {% macro pager(list) %}
-    <nav class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2" aria-label="Seitennavigation">
-        <div class="small text-body-secondary">
+    {# Pager: breite Leiste mit Zähler, „Pro Seite“ und bis zu 9 Seitennummern um die aktuelle Seite plus erste/letzte. #}
+    <nav class="app-pager d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3 px-3 py-2 border rounded bg-body" aria-label="Seitennavigation">
+        <div class="text-body-secondary">
             {% if list.total > 0 %}
-                {{ list.firstIndex }}–{{ list.lastIndex }} von {{ list.total }} {{ list.total == 1 ? 'Eintrag' : 'Einträgen' }}
+                <strong class="text-body">{{ list.firstIndex|number_format(0, ',', '.') }}–{{ list.lastIndex|number_format(0, ',', '.') }}</strong> von <strong class="text-body">{{ list.total|number_format(0, ',', '.') }}</strong> {{ list.total == 1 ? 'Eintrag' : 'Einträgen' }}
+                {% if list.pageCount > 1 %}<span class="ms-2">· Seite {{ list.page|number_format(0, ',', '.') }} von {{ list.pageCount|number_format(0, ',', '.') }}</span>{% endif %}
             {% else %}
                 Keine Einträge
             {% endif %}
@@ -33,8 +35,8 @@
                 {% for name, value in list.params({limit: null, page: null}) %}
                     <input type="hidden" name="{{ name }}" value="{{ value }}">
                 {% endfor %}
-                <label class="small text-body-secondary text-nowrap" for="list-limit">Pro Seite</label>
-                <select class="form-select form-select-sm w-auto" id="list-limit" name="limit" onchange="this.form.requestSubmit()">
+                <label class="text-body-secondary text-nowrap" for="list-limit">Pro Seite</label>
+                <select class="form-select w-auto" id="list-limit" name="limit" onchange="this.form.requestSubmit()">
                     {% for option in list.perPageOptions %}
                         <option value="{{ option }}"{{ option == list.perPage ? ' selected' }}>{{ option }}</option>
                     {% endfor %}
@@ -43,9 +45,12 @@
             </form>
 
             {% if list.pageCount > 1 %}
-                <ul class="pagination pagination-sm mb-0">
+                <ul class="pagination mb-0 flex-wrap">
                     <li class="page-item{{ list.page <= 1 ? ' disabled' }}">
-                        <a class="page-link" href="{{ path(list.route, list.params({page: list.page - 1})) }}" data-turbo-action="advance" aria-label="Vorherige Seite">‹</a>
+                        <a class="page-link" href="{{ path(list.route, list.params({page: 1})) }}" data-turbo-action="advance" aria-label="Erste Seite" title="Erste Seite">«</a>
+                    </li>
+                    <li class="page-item{{ list.page <= 1 ? ' disabled' }}">
+                        <a class="page-link" href="{{ path(list.route, list.params({page: list.page - 1})) }}" data-turbo-action="advance" aria-label="Vorherige Seite" title="Vorherige Seite">‹</a>
                     </li>
                     {% for page in list.pageRange %}
                         {% if page is null %}
@@ -57,7 +62,10 @@
                         {% endif %}
                     {% endfor %}
                     <li class="page-item{{ list.page >= list.pageCount ? ' disabled' }}">
-                        <a class="page-link" href="{{ path(list.route, list.params({page: list.page + 1})) }}" data-turbo-action="advance" aria-label="Nächste Seite">›</a>
+                        <a class="page-link" href="{{ path(list.route, list.params({page: list.page + 1})) }}" data-turbo-action="advance" aria-label="Nächste Seite" title="Nächste Seite">›</a>
+                    </li>
+                    <li class="page-item{{ list.page >= list.pageCount ? ' disabled' }}">
+                        <a class="page-link" href="{{ path(list.route, list.params({page: list.pageCount})) }}" data-turbo-action="advance" aria-label="Letzte Seite" title="Letzte Seite">»</a>
                     </li>
                 </ul>
             {% endif %}

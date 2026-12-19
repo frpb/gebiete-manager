@@ -846,3 +846,10 @@ html.app-map-print-mode.app-map-print-portrait .app-map-print-legend ul { column
 .login-brand {
     background: linear-gradient(160deg, #1e40af 0%, #7c3aed 100%);
 }
+
+/* Partnerliste: Produktausschluss-Spalten (Haken rot), mit Trennlinie zu den Hub-Spalten */
+.app-col-group-start { border-left: 1px solid var(--bs-border-color); }
+.app-check-exclude:checked { background-color: var(--bs-danger); border-color: var(--bs-danger); }
+
+/* Pager unter allen Listen: breite Leiste, gleich breite Seitenknöpfe */
+.app-pager .page-link { min-width: 2.6rem; text-align: center; }

@@ -16,10 +16,10 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
  * Administration: Sicherung des Datenbestands herunterladen und eine Sicherung einspielen.
- * Nur für Administratoren. Benutzer, Passwort-Hashes und Rollen sind nie enthalten und werden beim
- * Einspielen nie überschrieben (siehe DatabaseBackup::EXCLUDED_TABLES).
+ * Herunterladen dürfen alle angemeldeten Benutzer (Knopf auf dem Dashboard), Einspielen nur Administratoren.
+ * Benutzer, Passwort-Hashes und Rollen sind nie enthalten und werden beim Einspielen nie überschrieben
+ * (siehe DatabaseBackup::EXCLUDED_TABLES).
  */
-#[IsGranted('ROLE_ADMIN')]
 final class BackupController extends AbstractController
 {
     public const MAX_SIZE = 40 * 1024 * 1024;
@@ -31,13 +31,14 @@ final class BackupController extends AbstractController
     ) {
     }
 
+    #[IsGranted('ROLE_USER')]
     #[Route('/backup/download', name: 'app_backup_download', methods: ['POST'])]
     public function download(Request $request): Response
     {
         if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
             $this->addFlash('danger', 'Die Sitzung ist abgelaufen. Bitte die Seite neu laden.');
 
-            return $this->redirectToRoute('app_administration');
+            return $this->redirectToRoute($this->isGranted('ROLE_ADMIN') ? 'app_administration' : 'app_dashboard');
         }
 
         $filename = $this->backup->filename();
@@ -57,6 +58,7 @@ final class BackupController extends AbstractController
         return $response;
     }
 
+    #[IsGranted('ROLE_ADMIN')]
     #[Route('/backup/restore', name: 'app_backup_restore', methods: ['POST'])]
     public function restore(Request $request): RedirectResponse
     {

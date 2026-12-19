@@ -104,15 +104,19 @@ final class PaginatedList implements \IteratorAggregate, \Countable
      *
      * @return list<int|null>
      */
-    public function getPageRange(int $around = 2): array
+    public function getPageRange(int $around = 4): array
     {
         $last = $this->getPageCount();
         $current = $this->state->page;
         $pages = [];
         $previous = 0;
+        // Immer gleich viele Nummern um die aktuelle Seite (am Anfang/Ende wird das Fenster verschoben).
+        $width = 2 * $around + 1;
+        $start = max(1, min($current - $around, $last - $width + 1));
+        $end = min($last, $start + $width - 1);
 
         for ($page = 1; $page <= $last; ++$page) {
-            if (1 === $page || $last === $page || abs($page - $current) <= $around) {
+            if (1 === $page || $last === $page || ($page >= $start && $page <= $end)) {
                 if ($page - $previous > 1) {
                     $pages[] = null;
                 }

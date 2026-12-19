@@ -14,13 +14,27 @@
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
         <div>
             <h1 class="h3 mb-1">Partner</h1>
-            <p class="text-body-secondary mb-0">Partner mit Rechnungs- und optional abweichender Lieferadresse. Hub-Teilnahme per Haken (wird sofort gespeichert), Produktausschluss beim Bearbeiten.</p>
+            <p class="text-body-secondary mb-0">Partner mit Rechnungs- und optional abweichender Lieferadresse. Angezeigt wird die Lieferadresse, sonst die Rechnungsadresse. Hub-Teilnahme und Produktausschluss (rot) per Haken – wird sofort gespeichert.</p>
         </div>
         <div class="d-flex flex-wrap align-items-end gap-2">
             {% include 'partner/_version_select.html.twig' %}
             <a class="btn btn-danger" href="{{ path('app_partner_new', partners.params) }}">Neuer Partner</a>
         </div>
     </div>
+
+    {# Suche: Relid, Kürzel, Name, Ort oder PLZ (Rechnungs- oder Lieferadresse). #}
+    <form class="d-flex flex-wrap align-items-end gap-2 mb-3" method="get" action="{{ path('app_partner_index') }}" role="search" aria-label="Partner suchen">
+        <div>
+            <label class="form-label small mb-1" for="partner-search">Partner suchen</label>
+            <input class="form-control form-control-sm" type="search" id="partner-search" name="q" value="{{ search }}" maxlength="60" autocomplete="off"
+                   placeholder="Kürzel, Name, Ort, PLZ oder Relid" title="Kürzel (z. B. ZSS), Teil des Namens, Ort, PLZ-Anfang oder Relid" style="min-width: 18rem;">
+        </div>
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Suchen</button>
+        {% if search is not same as('') %}
+            <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_partner_index', partners.params|filter((v, k) => k not in ['q', 'page'])) }}">Zurücksetzen</a>
+            <span class="small text-body-secondary align-self-center">{{ partners.total|number_format(0, ',', '.') }} Treffer</span>
+        {% endif %}
+    </form>
 
     {% set changes = version_changes('partners') %}
     {% include 'layout/_version_changes.html.twig' with {changes: changes} only %}
@@ -29,16 +43,24 @@
         {# app-table-compact: niedrige Zeilen (alles einzeilig, enge Zellen). #}
         <table class="table table-sm table-hover align-middle app-table-compact">
             <thead>
+                {# Gruppenüberschriften über den Haken-Spalten. #}
+                <tr class="app-th-group">
+                    <th colspan="5" class="border-0"></th>
+                    {% if hubs is not empty %}<th scope="colgroup" colspan="{{ hubs|length }}" class="text-center small fw-semibold">Hub-Teilnahme</th>{% endif %}
+                    {% if products is not empty %}<th scope="colgroup" colspan="{{ products|length }}" class="text-center small fw-semibold text-danger-emphasis app-col-group-start">Produktausschluss</th>{% endif %}
+                    <th class="border-0"></th>
+                </tr>
                 <tr>
                     {{ listing.th(partners, 'active', 'Status') }}
                     {{ listing.th(partners, 'relid', 'Relid') }}
                     {{ listing.th(partners, 'short', 'Kürzel') }}
                     {{ listing.th(partners, 'name', 'Name') }}
-                    {{ listing.th(partners, 'phone', 'Telefon / USt-ID') }}
-                    {{ listing.th(partners, 'billing', 'Rechnungsadresse') }}
-                    {{ listing.th(partners, 'delivery', 'Lieferadresse') }}
+                    {{ listing.th(partners, 'address', 'Adresse') }}
                     {% for hub in hubs %}
                         <th scope="col" class="text-center px-1" title="{{ hub.name }}">{{ hub.code }}</th>
+                    {% endfor %}
+                    {% for product in products %}
+                        <th scope="col" class="text-center px-1 app-col-exclude{{ loop.first ? ' app-col-group-start' }}" title="Produktausschluss: {{ product.label }}">{{ product.code }}</th>
                     {% endfor %}
                     <th scope="col" class="text-end"><span class="visually-hidden">Aktionen</span></th>
                 </tr>
@@ -66,31 +88,23 @@
                         </td>
                         <td>{{ partner.relId }}</td>
                         <td>{% if partner.shortName %}<span class="badge text-bg-dark">{{ partner.shortName }}</span>{% else %}–{% endif %}</td>
-                        <td class="text-nowrap">
-                            {{ partner.name }}
-                            {% set excluded = partnerExcludedProducts[partner.id] ?? [] %}
-                            {% if excluded %}
-                                {# Produktausschluss kompakt hinter dem Namen (eigene Spalte wäre zu breit). #}
-                                <span class="small text-nowrap" title="Produktausschluss: diese Produkte führt der Partner nicht">
-                                    <span class="text-body-secondary ms-1">ohne</span>
-                                    {%- for code in excluded %} <span class="badge text-bg-danger-subtle text-danger-emphasis">{{ code }}</span>{% endfor %}
-                                </span>
-                            {% endif %}
-                        </td>
-                        <td class="small text-nowrap">
-                            {{ partner.phone ?? '–' }} <span class="text-body-secondary">· {{ partner.vatId ?? '–' }}</span>
-                        </td>
-                        <td class="small text-nowrap">{{ helpers.address(partner.billingAddress) }}</td>
+                        <td class="text-nowrap">{{ partner.name }}</td>
+                        {# Nur eine Adresse: die Lieferadresse, wenn vorhanden, sonst die Rechnungsadresse. #}
                         <td class="small text-nowrap">
                             {% if partner.deliveryAddress %}
-                                {{ helpers.address(partner.deliveryAddress) }}
+                                {{ helpers.address(partner.deliveryAddress) }} <span class="badge text-bg-light border" title="Abweichende Lieferadresse">Lieferadr.</span>
                             {% else %}
-                                <span class="text-body-secondary">wie Rechnungsadresse</span>
+                                {{ helpers.address(partner.billingAddress) }}
                             {% endif %}
                         </td>
                         {% for hub in hubs %}
                             <td class="text-center px-1">
                                 {% include 'partner/_hub_cell.html.twig' with {partner: partner, hub: hub, member: hub.code in (partnerHubs[partner.id] ?? [])} only %}
+                            </td>
+                        {% endfor %}
+                        {% for product in products %}
+                            <td class="text-center px-1 app-col-exclude{{ loop.first ? ' app-col-group-start' }}">
+                                {% include 'partner/_product_cell.html.twig' with {partner: partner, product: product, excluded: product.code in (partnerExcludedProducts[partner.id] ?? [])} only %}
                             </td>
                         {% endfor %}
 
@@ -104,7 +118,7 @@
                     </tr>
                 {% else %}
                     <tr>
-                        <td colspan="{{ 8 + hubs|length }}" class="text-center text-body-secondary py-4">Noch keine Partner vorhanden.</td>
+                        <td colspan="{{ 6 + hubs|length + products|length }}" class="text-center text-body-secondary py-4">{{ search is not same as('') ? 'Kein Partner passt zu „' ~ search ~ '“.' : 'Noch keine Partner vorhanden.' }}</td>
                     </tr>
                 {% endfor %}
             </tbody>

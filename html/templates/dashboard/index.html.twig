@@ -7,7 +7,14 @@
     {# Kennzahlen zum aktuellen Datenbestand (DashboardController::fetchStock). #}
     <section class="card app-dashboard-card mb-4" aria-labelledby="stock-title">
         <div class="card-body">
-            <h2 class="h5 card-title" id="stock-title">Datenbestand</h2>
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
+                <h2 class="h5 card-title mb-0" id="stock-title">Datenbestand</h2>
+                {# Datensicherung für alle Benutzer (BackupController::download); Einspielen nur unter Administration. #}
+                <form method="post" action="{{ path('app_backup_download') }}" data-turbo="false">
+                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                    <button class="btn btn-primary btn-sm" type="submit" title="Datenbestand als .sql.gz herunterladen (ohne Benutzer, Passwörter und Rollen)">{{ icons.icon('download') }} Datensicherung herunterladen</button>
+                </form>
+            </div>
             {% if changes %}
                 <p class="small mb-3">
                     {% if changes.baseline %}

@@ -8,6 +8,8 @@ use App\Module\Hub\Entity\Hub;
 use App\Module\Hub\Repository\HubRepository;
 use App\Module\Partner\Entity\Partner;
 use App\Module\Partner\Form\PartnerFormType;
+use App\Module\Product\Entity\Product;
+use App\Module\Product\Repository\ProductRepository;
 use App\Module\Zone\Entity\Zone;
 use App\Module\Zone\Service\ZoneVersionService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -29,7 +31,7 @@ final class PartnerController extends AbstractListController
     }
 
     #[Route('', name: 'app_partner_index', methods: ['GET'])]
-    public function index(Request $request, HubRepository $hubRepository): Response
+    public function index(Request $request, HubRepository $hubRepository, ProductRepository $productRepository): Response
     {
         // Gesicherte Version: Partner so, wie sie beim Anlegen der Version waren (nur lesen).
         $version = $this->versionService->resolveVersionParameter($request->query->get('version'));
@@ -43,7 +45,25 @@ final class PartnerController extends AbstractListController
             ->join('p.billingAddress', 'b')
             ->join('b.country', 'bc')
             ->leftJoin('p.deliveryAddress', 'd')
-            ->leftJoin('d.country', 'dc');
+            ->leftJoin('d.country', 'dc')
+            // Sortierung "Adresse": Lieferadresse, sonst Rechnungsadresse (COALESCE ist im ORDER BY nicht erlaubt).
+            ->addSelect('COALESCE(dc.code, bc.code) AS HIDDEN addressCountry', 'COALESCE(d.postcode, b.postcode) AS HIDDEN addressPostcode', 'COALESCE(d.location, b.location) AS HIDDEN addressLocation');
+
+        // Suche: Relid, Kürzel, Name oder Ort/PLZ der Adressen.
+        $search = trim((string) $request->query->get('q', ''));
+        if ('' !== $search) {
+            $queryBuilder
+                ->andWhere($queryBuilder->expr()->orX(
+                    'p.shortName LIKE :search', 'p.name LIKE :search',
+                    'b.location LIKE :search', 'b.postcode LIKE :searchStart', 'd.location LIKE :search', 'd.postcode LIKE :searchStart',
+                    ctype_digit($search) ? 'p.relId = :searchId' : '1 = 0',
+                ))
+                ->setParameter('search', '%'.addcslashes($search, '%_\\').'%')
+                ->setParameter('searchStart', addcslashes($search, '%_\\').'%');
+            if (ctype_digit($search)) {
+                $queryBuilder->setParameter('searchId', (int) $search);
+            }
+        }
 
         $partners = $this->paginate($queryBuilder, new ListDefinition(
             sortable: [
@@ -51,23 +71,26 @@ final class PartnerController extends AbstractListController
                 'relid' => 'p.relId',
                 'short' => 'p.shortName',
                 'name' => 'p.name',
-                'phone' => 'p.phone',
-                'billing' => ['bc.code', 'b.postcode', 'b.location'],
-                'delivery' => ['dc.code', 'd.postcode', 'd.location'],
+                // Angezeigt wird die Lieferadresse, sonst die Rechnungsadresse.
+                'address' => ['addressCountry', 'addressPostcode', 'addressLocation'],
             ],
             defaultSort: 'active',
             defaultDir: 'desc',
             tiebreakers: ['p.name', 'p.id'],
-        ), $request, 'app_partner_index');
+        ), $request, 'app_partner_index', self::searchParams($request));
 
         return $this->render('partner/index.html.twig', [
             'partners' => $partners,
             // Hub-Spalten in gepflegter Reihenfolge und Teilnahme der Partner dieser Seite (eine Abfrage).
             'hubs' => $hubRepository->findAllOrdered(),
             'partnerHubs' => $this->findHubCodes($partners->getItems()),
+            // Produkt-Spalten: Haken = Produktausschluss, per Klick sofort gespeichert.
+            // Nur aktive Produkte; Ausschlüsse deaktivierter Produkte bleiben gespeichert, werden aber nicht gezeigt.
+            'products' => array_values(array_filter($productRepository->findAllOrdered(), static fn (Product $product): bool => $product->isActive())),
             'partnerExcludedProducts' => $this->findExcludedProductCodes($partners->getItems()),
             'versions' => $this->versionService->listVersions(),
             'currentVersion' => null,
+            'search' => $search,
         ]);
     }
 
@@ -149,6 +172,33 @@ final class PartnerController extends AbstractListController
     }
 
     /**
+     * Haken in der Partnerliste: Produkt ausschließen (excluded=1) oder wieder zulassen (ohne excluded).
+     * Antwortet mit der neu gezeichneten Zelle (turbo-frame), die Seite bleibt stehen.
+     */
+    #[Route('/{id}/products/{code}', name: 'app_partner_product', requirements: ['id' => '\d+', 'code' => '[A-Za-z0-9_-]{1,10}'], methods: ['GET', 'POST'])]
+    public function product(Request $request, int $id, string $code): Response
+    {
+        $partner = $this->findPartnerOrFail($id);
+        $product = $this->entityManager->find(Product::class, $code) ?? throw $this->createNotFoundException('Das Produkt wurde nicht gefunden.');
+
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
+                throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
+            }
+            $request->request->has('excluded') ? $partner->addExcludedProduct($product) : $partner->removeExcludedProduct($product);
+            $this->entityManager->flush();
+
+            return $this->redirectToRoute('app_partner_product', ['id' => $id, 'code' => $code], Response::HTTP_SEE_OTHER);
+        }
+
+        return $this->render('partner/_product_cell.html.twig', [
+            'partner' => $partner,
+            'product' => $product,
+            'excluded' => $partner->getExcludedProducts()->contains($product),
+        ]);
+    }
+
+    /**
      * @param list<Partner> $partners
      *
      * @return array<int, list<string>> Partner-ID => Hub-Kürzel
@@ -216,7 +266,7 @@ final class PartnerController extends AbstractListController
 
             $this->addFlash('success', sprintf('Der Partner %s wurde angelegt.', $partner->getLabel()));
 
-            return $this->redirectToList('app_partner_index', $request);
+            return $this->redirectToList('app_partner_index', $request, self::searchParams($request));
         }
 
         return $this->render('partner/form.html.twig', [
@@ -237,7 +287,7 @@ final class PartnerController extends AbstractListController
 
             $this->addFlash('success', sprintf('Der Partner %s wurde gespeichert.', $partner->getLabel()));
 
-            return $this->redirectToList('app_partner_index', $request);
+            return $this->redirectToList('app_partner_index', $request, self::searchParams($request));
         }
 
         return $this->render('partner/form.html.twig', [
@@ -263,7 +313,7 @@ final class PartnerController extends AbstractListController
             $partner->isActive() ? 'aktiviert' : 'deaktiviert',
         ));
 
-        return $this->redirectToList('app_partner_index', $request);
+        return $this->redirectToList('app_partner_index', $request, self::searchParams($request));
     }
 
     #[Route('/{id}/delete', name: 'app_partner_delete', requirements: ['id' => '\d+'], methods: ['POST'])]
@@ -281,7 +331,7 @@ final class PartnerController extends AbstractListController
         if ($zoneCount > 0) {
             $this->addFlash('danger', sprintf('Der Partner %s ist noch %d Zone(n) zugeordnet (auch in gesicherten Versionen) und kann nicht gelöscht werden. Er kann stattdessen deaktiviert werden.', $label, $zoneCount));
 
-            return $this->redirectToList('app_partner_index', $request);
+            return $this->redirectToList('app_partner_index', $request, self::searchParams($request));
         }
         // Ebenso die PLZ-Zuordnung (Verteilergebiet Zustellung/Abholung).
         $postalZoneCount = (int) $this->entityManager->getConnection()->fetchOne(
@@ -291,7 +341,7 @@ final class PartnerController extends AbstractListController
         if ($postalZoneCount > 0) {
             $this->addFlash('danger', sprintf('Der Partner %s steht noch in %d Zeile(n) der PLZ-Zuordnung und kann nicht gelöscht werden. Er kann stattdessen deaktiviert werden.', $label, $postalZoneCount));
 
-            return $this->redirectToList('app_partner_index', $request);
+            return $this->redirectToList('app_partner_index', $request, self::searchParams($request));
         }
 
         // Ebenso Partner-Aufschläge (auch in gesicherten Versionen).
@@ -302,7 +352,7 @@ final class PartnerController extends AbstractListController
         if ($surchargeCount > 0) {
             $this->addFlash('danger', sprintf('Für den Partner %s gibt es noch %d Aufschlag/Aufschläge (auch in gesicherten Versionen); er kann nicht gelöscht werden. Er kann stattdessen deaktiviert werden.', $label, $surchargeCount));
 
-            return $this->redirectToList('app_partner_index', $request);
+            return $this->redirectToList('app_partner_index', $request, self::searchParams($request));
         }
 
         $this->entityManager->remove($partner);
@@ -310,7 +360,15 @@ final class PartnerController extends AbstractListController
 
         $this->addFlash('success', sprintf('Der Partner %s wurde gelöscht.', $label));
 
-        return $this->redirectToList('app_partner_index', $request);
+        return $this->redirectToList('app_partner_index', $request, self::searchParams($request));
+    }
+
+    /** @return array<string, string> Suchbegriff als Listen-Parameter (bleibt beim Blättern, Sortieren und nach Aktionen). */
+    private static function searchParams(Request $request): array
+    {
+        $search = trim((string) $request->query->get('q', ''));
+
+        return '' === $search ? [] : ['q' => $search];
     }
 
     private function findPartnerOrFail(int $id): Partner

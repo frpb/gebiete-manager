@@ -1,0 +1,11 @@
+{# Haken "Partner schließt das Produkt aus". Eigener turbo-frame: Ein Klick speichert sofort und tauscht nur diese Zelle aus. #}
+<turbo-frame id="partner-product-{{ partner.id }}-{{ product.code }}">
+    <form method="post" action="{{ path('app_partner_product', {id: partner.id, code: product.code}) }}" class="m-0">
+        <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+        {# autocomplete="off": Browser stellen beim Neuladen sonst einen alten Häkchen-Zustand wieder her. #}
+        <input class="form-check-input m-0 app-check-exclude" type="checkbox" name="excluded" value="1" autocomplete="off"{{ excluded ? ' checked' }}
+               onchange="this.form.requestSubmit()"
+               title="{{ excluded ? product.code ~ ' ist ausgeschlossen – zum Zulassen klicken' : product.code ~ ' ist zugelassen – zum Ausschließen klicken' }}"
+               aria-label="{{ partner.label }} schließt {{ product.label }} aus">
+    </form>
+</turbo-frame>
