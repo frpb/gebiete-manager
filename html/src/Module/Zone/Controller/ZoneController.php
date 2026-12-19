@@ -16,6 +16,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use App\Module\Listing\Controller\AbstractListController;
 use App\Module\Listing\ListDefinition;
 use App\Module\Listing\PaginatedList;
+use App\Module\Listing\ZipSearch;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -305,6 +306,9 @@ final class ZoneController extends AbstractListController
             $queryBuilder->andWhere('z.validTo = :version')->setParameter('version', $version, 'date_immutable');
         }
 
+        // PLZ-Suche: alle Bereiche, die die gesuchte PLZ bzw. den Bereich von–bis berühren.
+        ZipSearch::apply($queryBuilder, $request);
+
         $zones = $this->paginate($queryBuilder, new ListDefinition(
             sortable: [
                 'zipFrom' => 'z.zipFrom',
@@ -383,6 +387,7 @@ final class ZoneController extends AbstractListController
             'type' => $type->getCode(),
             'country' => $country?->getCode(),
             'version' => $this->resolveVersion($request)?->format('Y-m-d'),
+            ZipSearch::PARAM => ZipSearch::param($request),
             'mode' => $this->isEditMode($request) ? 'edit' : null,
         ], static fn (?string $value): bool => null !== $value);
     }

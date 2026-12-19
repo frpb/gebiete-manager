@@ -25,7 +25,8 @@ final class PostalCodeInfo
      */
     /**
      * @param ?\DateTimeImmutable $validTo gesicherte Version (null = aktueller Stand): PLZ-Bereiche, osl_gebiete, Aufschläge
-     *                                   und Partner-Stammdaten dieser Version; die PLZ-Zuordnung ist nicht versioniert und entfällt.
+     *                                   und Partner-Stammdaten dieser Version, Orte der Zustell-PLZ wie mit der Version gesichert;
+     *                                   die PLZ-Zuordnung ist nicht versioniert und entfällt.
      */
     public function get(string $postalCode, string $country = 'DE', ?\DateTimeImmutable $validTo = null): array
     {
@@ -34,12 +35,31 @@ final class PostalCodeInfo
             [$country, $postalCode],
         ) ?: null;
 
-        $places = $this->connection->fetchAllAssociative(
-            'SELECT pst_oname AS name, pst_ozusatz AS addition, pst_otl_name AS district, pst_plz_art AS type, pst_gemeinde AS municipality,
-                    pst_kreis AS county, pst_regierungsbezirk AS region, pst_bundesland AS state, pst_source AS source
-             FROM spst_postal_code WHERE pst_cntcode = ? AND pst_plz = ? ORDER BY pst_oname, pst_otl_name',
-            [$country, $postalCode],
-        );
+        // Version: Zustell-PLZ wie beim Anlegen der Version gesichert (ohne Ortsteile); sonst bzw. für andere PLZ-Arten
+        // (Postfach, Großempfänger …, nicht gesichert) die aktuellen Postleitzahlen.
+        $places = [];
+        $placesFromVersion = false;
+        if (null !== $validTo) {
+            try {
+                $places = $this->connection->fetchAllAssociative(
+                    'SELECT pcv_oname AS name, pcv_ozusatz AS addition, NULL AS district, pcv_plz_art AS type, pcv_gemeinde AS municipality,
+                            pcv_kreis AS county, pcv_regierungsbezirk AS region, pcv_bundesland AS state, pcv_source AS source
+                     FROM spst_postal_code_version WHERE pcv_valid_to = ? AND pcv_cntcode = ? AND pcv_plz = ? ORDER BY pcv_oname',
+                    [$validTo->format('Y-m-d'), $country, $postalCode],
+                );
+                $placesFromVersion = [] !== $places;
+            } catch (\Throwable) {
+                $places = []; // Tabelle fehlt noch (Migration nicht gelaufen).
+            }
+        }
+        if ([] === $places) {
+            $places = $this->connection->fetchAllAssociative(
+                'SELECT pst_oname AS name, pst_ozusatz AS addition, pst_otl_name AS district, pst_plz_art AS type, pst_gemeinde AS municipality,
+                        pst_kreis AS county, pst_regierungsbezirk AS region, pst_bundesland AS state, pst_source AS source
+                 FROM spst_postal_code WHERE pst_cntcode = ? AND pst_plz = ? ORDER BY pst_oname, pst_otl_name',
+                [$country, $postalCode],
+            );
+        }
 
         $zones = $this->zones($postalCode, $country, $validTo);
         $assignments = null === $validTo ? $this->assignments($postalCode, $country) : [];
@@ -88,6 +108,7 @@ final class PostalCodeInfo
             'country' => $country,
             'area' => $area,
             'places' => $places,
+            'placesFromVersion' => $placesFromVersion,
             'common' => self::common($places, ['municipality', 'county', 'region', 'state']),
             'oslGebiete' => $this->oslGebieteRow($postalCode, $country, $validTo),
             'zones' => $zones,

@@ -23,9 +23,10 @@ use Doctrine\DBAL\Connection;
  * - ZONE: internationale Zone (sizo_international_zone, aus derselben Version wie die Zonen) zu Land und PLZ-Bereich.
  *   Überschneiden sich Bereiche, gilt der genaue bzw. engste. Ohne passende Zone leer.
  *   Deutschland: Zone 1–5 aus der Straßenentfernung vom Zustellpartner zur PLZ (PostalZoneDistance::zoneFor, Entfernungen
- *   aus dem Zwischenspeicher sdis_distance der Distance-API; Abgangsort = aktuelle Liefer- bzw. Rechnungsanschrift des
- *   Partners). Das Gebiet wird geteilt, wo sich die Zone ändert; PLZ ohne gespeicherte Entfernung übernehmen die Zone
- *   der vorherigen PLZ (am Anfang die der nächsten). Ist für ein Gebiet keine Entfernung gespeichert, bleibt ZONE leer.
+ *   aus dem Zwischenspeicher sdis_distance der Distance-API; Abgangsort = Liefer- bzw. Rechnungsanschrift des
+ *   Partners; bei einer Version die mit ihr gesicherten Entfernungen und Anschriften). Das Gebiet wird geteilt, wo
+ *   sich die Zone ändert; PLZ ohne gespeicherte Entfernung übernehmen die Zone der vorherigen PLZ (am Anfang die der
+ *   nächsten). Ist für ein Gebiet keine Entfernung gespeichert, bleibt ZONE leer.
  * - BALLUNGSRAUM … MAUT: Aufschläge (ssur_surcharge) nach ihrer Bezeichnung, je Spalte mit der Rangfolge
  *   Land → PLZ → Partner → Partner im Land → Partner im PLZ-Bereich (der spätere überschreibt): ohne PLZ gilt ein
  *   Aufschlag für das ganze Land, mit PLZ (bzw. PLZ-Bereich) ersetzt er dort den Landeswert (Gebiete werden an den
@@ -114,7 +115,7 @@ final class OslGebieteExport implements ZoneExportInterface
         }
         $internationalZones = $this->fetchInternationalZones($validTo);
         [$surchargesByZip, $surchargesByCountry, $surchargesByPartner, $surchargesByPartnerCountry, $surchargesByPartnerZip] = $this->fetchSurcharges($validTo);
-        [$partnerOrigins, $distances] = $this->fetchDistances();
+        [$partnerOrigins, $distances] = $this->fetchDistances($validTo);
 
         foreach ($this->fetchZones(TflowGebieteExport::ZONE_TYPE, $validTo) as $country => $areas) {
             $country = (string) $country;
@@ -455,29 +456,51 @@ final class OslGebieteExport implements ZoneExportInterface
      * Abgangsort je Partner (Land + PLZ der Liefer-, sonst Rechnungsanschrift) und gespeicherte Entfernungen
      * je Abgangsort und Empfangsland, sortiert nach PLZ.
      *
+     * Aktueller Stand: Partneranschriften und Zwischenspeicher sdis_distance.
+     * Version: die mit der Version eingefrorenen Anschriften (srel_partner_version) und Entfernungen
+     * (sdis_distance_version). Ältere Versionen ohne gesicherte Entfernungen rechnen mit dem Zwischenspeicher.
+     *
      * @return array{array<int, string>, array<string, array<string, list<array{plz: string, km: int}>>>}
      */
-    private function fetchDistances(): array
+    private function fetchDistances(?\DateTimeImmutable $validTo): array
     {
         $origins = [];
         try {
-            foreach ($this->connection->iterateAssociative(
-                'SELECT p.rel_id AS id, a.adr_cntcode AS country, a.adr_postcode AS plz FROM srel_partner p
-                 JOIN sadr_address a ON a.adr_adrid = COALESCE(p.rel_delivery_adrid, p.rel_billing_adrid)
-                 WHERE a.adr_postcode IS NOT NULL AND a.adr_postcode <> \'\'',
-            ) as $row) {
+            if (null === $validTo) {
+                $originSql = 'SELECT p.rel_id AS id, a.adr_cntcode AS country, a.adr_postcode AS plz FROM srel_partner p
+                     JOIN sadr_address a ON a.adr_adrid = COALESCE(p.rel_delivery_adrid, p.rel_billing_adrid)
+                     WHERE a.adr_postcode IS NOT NULL AND a.adr_postcode <> \'\'';
+                $originParams = [];
+            } else {
+                // Wie beim aktuellen Stand: Lieferanschrift, wenn der Partner eine hatte, sonst Rechnungsanschrift.
+                $originSql = 'SELECT id, country, plz FROM (
+                        SELECT pve_rel_id AS id,
+                               CASE WHEN pve_delivery_postcode IS NOT NULL OR pve_delivery_cntcode IS NOT NULL THEN pve_delivery_cntcode ELSE pve_billing_cntcode END AS country,
+                               CASE WHEN pve_delivery_postcode IS NOT NULL OR pve_delivery_cntcode IS NOT NULL THEN pve_delivery_postcode ELSE pve_billing_postcode END AS plz
+                        FROM srel_partner_version WHERE pve_valid_to = ?
+                     ) o WHERE plz IS NOT NULL AND plz <> \'\'';
+                $originParams = [$validTo->format('Y-m-d')];
+            }
+            foreach ($this->connection->iterateAssociative($originSql, $originParams) as $row) {
                 $origins[(int) $row['id']] = $row['country'].'|'.$row['plz'];
             }
+
+            $frozen = null !== $validTo && (bool) $this->connection->fetchOne(
+                'SELECT 1 FROM sdis_distance_version WHERE dve_valid_to = ? LIMIT 1',
+                [$validTo->format('Y-m-d')],
+            );
+            $distanceSql = $frozen
+                ? 'SELECT dve_from_cntcode AS fc, dve_from_plz AS fp, dve_to_cntcode AS tc, dve_to_plz AS tp, dve_km AS km
+                   FROM sdis_distance_version WHERE dve_valid_to = ? AND dve_to_cntcode = ? ORDER BY dve_to_plz'
+                : 'SELECT dis_from_cntcode AS fc, dis_from_plz AS fp, dis_to_cntcode AS tc, dis_to_plz AS tp, dis_km AS km
+                   FROM sdis_distance WHERE dis_km IS NOT NULL AND dis_to_cntcode = ? ORDER BY dis_to_plz';
+            $distanceParams = $frozen ? [$validTo->format('Y-m-d'), self::DISTANCE_ZONE_COUNTRY] : [self::DISTANCE_ZONE_COUNTRY];
             $distances = [];
-            foreach ($this->connection->iterateAssociative(
-                'SELECT dis_from_cntcode AS fc, dis_from_plz AS fp, dis_to_cntcode AS tc, dis_to_plz AS tp, dis_km AS km
-                 FROM sdis_distance WHERE dis_km IS NOT NULL AND dis_to_cntcode = ? ORDER BY dis_to_plz',
-                [self::DISTANCE_ZONE_COUNTRY],
-            ) as $row) {
+            foreach ($this->connection->iterateAssociative($distanceSql, $distanceParams) as $row) {
                 $distances[$row['fc'].'|'.$row['fp']][(string) $row['tc']][] = ['plz' => (string) $row['tp'], 'km' => (int) $row['km']];
             }
         } catch (\Throwable) {
-            return [[], []]; // Tabelle sdis_distance fehlt noch (Migration nicht gelaufen).
+            return [[], []]; // Tabelle sdis_distance(_version) fehlt noch (Migration nicht gelaufen).
         }
 
         return [$origins, $distances];

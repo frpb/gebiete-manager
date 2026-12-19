@@ -1,0 +1,78 @@
+{% extends 'layout/app.html.twig' %}
+
+{% macro rangeList(ranges, count, emptyText) %}
+    {% if count == 0 %}
+        <p class="small text-body-secondary mb-0">{{ emptyText }}</p>
+    {% else %}
+        <ul class="list-unstyled small mb-0 app-postal-check-list" style="max-height: 20rem; overflow-y: auto;">
+            {% for range in ranges %}
+                <li><span class="font-monospace">{{ range.from }}{% if range.to != range.from %}–{{ range.to }}{% endif %}</span> {{ range.name }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endmacro %}
+
+{% block content %}
+    {% import _self as checks %}
+    <div class="mb-4">
+        <h1 class="h3 mb-1">PLZ-Abgleich</h1>
+        <p class="text-body-secondary mb-0">
+            Zustell-PLZ der Postleitzahlen{% if source %} (Stand {{ source }}){% endif %} gegenüber den Verteilergebieten (aktueller Stand)
+            {%- if since %} und gegenüber der Version gültig ab {{ since|date('d.m.Y') }}{% endif %}. Ändert nichts.
+        </p>
+    </div>
+
+    <form class="d-flex flex-wrap align-items-end gap-2 mb-3" method="get" action="{{ path('app_postal_code_check') }}" data-turbo-action="advance" aria-label="Version für den Vergleich wählen">
+        <div>
+            <label class="form-label small mb-1" for="postal-check-version">Vergleich mit Version</label>
+            <select class="form-select form-select-sm" id="postal-check-version" name="version" onchange="this.form.requestSubmit()">
+                <option value="none"{{ since is null ? ' selected' }}>keine</option>
+                {% for version in versions %}
+                    <option value="{{ version|date('Y-m-d') }}"{{ since and since|date('Y-m-d') == version|date('Y-m-d') ? ' selected' }}>gültig ab {{ version|date('d.m.Y') }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_postal_code_index') }}">Postleitzahlen</a>
+        <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_postal_zone_index') }}">PLZ-Zuordnung</a>
+    </form>
+    {% if versions is empty %}
+        <div class="alert alert-secondary small">Noch keine Version mit gesicherten Zustell-PLZ: sie werden ab jetzt beim Anlegen einer Version mitgesichert.</div>
+    {% endif %}
+
+    {% for result in results %}
+        <section class="card mb-4" aria-labelledby="postal-check-{{ result.country }}">
+            <div class="card-body">
+                <h2 class="h5 card-title" id="postal-check-{{ result.country }}">
+                    <span class="badge text-bg-dark">{{ result.country }}</span>
+                    {{ result.deliveryCount|number_format(0, ',', '.') }} Zustell-PLZ
+                </h2>
+                <div class="row g-4">
+                    <div class="col-md-6{{ since ? ' col-xl-3' }}">
+                        <h3 class="h6">Ohne Verteilergebiet <span class="badge {{ result.withoutZoneCount ? 'text-bg-warning' : 'text-bg-success' }}">{{ result.withoutZoneCount }}</span></h3>
+                        <p class="small text-body-secondary">Zustell-PLZ, die in keinem Verteilergebiet liegen. Aufnehmen: PLZ-Zuordnung „Daten holen“, Partner eintragen, „Daten schreiben“.</p>
+                        {{ checks.rangeList(result.withoutZone, result.withoutZoneCount, 'Alle Zustell-PLZ liegen in einem Verteilergebiet.') }}
+                    </div>
+                    <div class="col-md-6{{ since ? ' col-xl-3' }}">
+                        <h3 class="h6">Keine Zustell-PLZ mehr <span class="badge {{ result.notDeliveryCount ? 'text-bg-warning' : 'text-bg-success' }}">{{ result.notDeliveryCount }}</span></h3>
+                        <p class="small text-body-secondary">PLZ in Verteilergebieten, die keine Zustell-PLZ (mehr) sind. Fallen mit „Daten holen“ und „Daten schreiben“ heraus.</p>
+                        {{ checks.rangeList(result.notDelivery, result.notDeliveryCount, 'Keine.') }}
+                    </div>
+                    {% if since %}
+                        <div class="col-md-6 col-xl-3">
+                            <h3 class="h6">Neu seit {{ since|date('d.m.Y') }} <span class="badge text-bg-secondary">{{ result.addedCount }}</span></h3>
+                            <p class="small text-body-secondary">Zustell-PLZ, die es in der Version noch nicht gab.</p>
+                            {{ checks.rangeList(result.added, result.addedCount, 'Keine.') }}
+                        </div>
+                        <div class="col-md-6 col-xl-3">
+                            <h3 class="h6">Weggefallen seit {{ since|date('d.m.Y') }} <span class="badge text-bg-secondary">{{ result.removedCount }}</span></h3>
+                            <p class="small text-body-secondary">Zustell-PLZ der Version, die es jetzt nicht mehr gibt.</p>
+                            {{ checks.rangeList(result.removed, result.removedCount, 'Keine.') }}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+    {% else %}
+        <div class="alert alert-secondary">Es sind noch keine Zustell-PLZ importiert.</div>
+    {% endfor %}
+{% endblock %}

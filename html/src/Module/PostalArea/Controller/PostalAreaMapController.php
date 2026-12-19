@@ -141,13 +141,29 @@ final class PostalAreaMapController extends AbstractController
             ];
         }
 
+        // Ortsnamen der Zustell-PLZ: bei einer Version wie mit ihr gesichert, sonst (oder ältere Version ohne
+        // gesicherte PLZ) aus den aktuellen Postleitzahlen.
         $names = [];
-        foreach ($this->connection->iterateAssociative(
-            "SELECT pst_plz, MIN(pst_oname) AS name FROM spst_postal_code
-             WHERE pst_cntcode = ? AND pst_plz_art LIKE 'Zustellung%' GROUP BY pst_plz",
-            [self::COUNTRY],
-        ) as $row) {
-            $names[(string) $row['pst_plz']] = (string) $row['name'];
+        if (null !== $version) {
+            try {
+                foreach ($this->connection->iterateAssociative(
+                    'SELECT pcv_plz, MIN(pcv_oname) AS name FROM spst_postal_code_version WHERE pcv_valid_to = ? AND pcv_cntcode = ? GROUP BY pcv_plz',
+                    [$version->format('Y-m-d'), self::COUNTRY],
+                ) as $row) {
+                    $names[(string) $row['pcv_plz']] = (string) $row['name'];
+                }
+            } catch (\Throwable) {
+                // Tabelle fehlt noch (Migration nicht gelaufen).
+            }
+        }
+        if ([] === $names) {
+            foreach ($this->connection->iterateAssociative(
+                "SELECT pst_plz, MIN(pst_oname) AS name FROM spst_postal_code
+                 WHERE pst_cntcode = ? AND pst_plz_art LIKE 'Zustellung%' GROUP BY pst_plz",
+                [self::COUNTRY],
+            ) as $row) {
+                $names[(string) $row['pst_plz']] = (string) $row['name'];
+            }
         }
 
         return new JsonResponse([

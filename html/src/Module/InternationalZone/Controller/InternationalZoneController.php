@@ -7,6 +7,7 @@ use App\Module\InternationalZone\Form\InternationalZoneFormType;
 use App\Module\Listing\Controller\AbstractListController;
 use App\Module\Listing\ListDefinition;
 use App\Module\Listing\PaginatedList;
+use App\Module\Listing\ZipSearch;
 use App\Module\Zone\Service\ZoneVersionService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\QueryBuilder;
@@ -178,6 +179,8 @@ final class InternationalZoneController extends AbstractListController
         if ('' !== $country) {
             $queryBuilder->andWhere('z.countryCode = :country')->setParameter('country', $country);
         }
+        // PLZ-Suche: alle Bereiche, die die gesuchte PLZ bzw. den Bereich von–bis berühren.
+        ZipSearch::apply($queryBuilder, $request);
 
         return $this->paginate($queryBuilder, new ListDefinition(
             sortable: [
@@ -224,6 +227,7 @@ final class InternationalZoneController extends AbstractListController
         return array_filter([
             'country' => $this->resolveCountry($request),
             'version' => $this->resolveVersion($request)?->format('Y-m-d'),
+            ZipSearch::PARAM => ZipSearch::param($request),
             'mode' => $this->isEditMode($request) ? 'edit' : null,
         ], static fn (?string $value): bool => null !== $value && '' !== $value);
     }

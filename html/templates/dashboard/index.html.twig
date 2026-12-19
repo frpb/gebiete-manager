@@ -99,7 +99,8 @@
                 <p class="small text-body-secondary">
                     Rohdatei der Deutschen Post (DFBASIC_&lt;Jahr&gt;_m&lt;Monat&gt;.txt, Semikolon-getrennt, höchstens 40 MB) hochladen.
                     Die Postleitzahlen des gewählten Landes werden komplett ersetzt, andere Länder bleiben unverändert.
-                    Bei einem Fehler in der Datei wird nichts geändert. Die PLZ-Zuordnung danach bei Bedarf mit „Daten holen“ aktualisieren.
+                    Bei einem Fehler in der Datei wird nichts geändert. Danach im <a href="{{ path('app_postal_code_check') }}">PLZ-Abgleich</a> prüfen, welche Zustell-PLZ neu oder
+                    weggefallen sind, und die PLZ-Zuordnung bei Bedarf mit „Daten holen“ aktualisieren.
                 </p>
                 <p class="small mb-3" data-postal-code-stock>
                     Aktueller Stand:

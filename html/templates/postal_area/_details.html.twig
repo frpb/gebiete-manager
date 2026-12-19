@@ -107,7 +107,7 @@
     {% endfor %}
 
     {# Deutsche Post #}
-    <h3 class="app-map-details-title">Deutsche Post{% if info.places is not empty %} <span class="fw-normal text-body-secondary">({{ info.places|first.source }})</span>{% endif %}</h3>
+    <h3 class="app-map-details-title">Deutsche Post{% if info.places is not empty %} <span class="fw-normal text-body-secondary">({{ info.places|first.source }}{{ info.placesFromVersion ? ', Stand der Version' : (info.version ? ', aktueller Stand' : '') }})</span>{% endif %}</h3>
     {% if info.places is not empty %}
         <ul class="list-unstyled mb-2">
             {% for place in info.places %}

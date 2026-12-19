@@ -6,6 +6,7 @@ use App\Module\Listing\Controller\AbstractListController;
 use App\Module\Listing\ListDefinition;
 use App\Module\PostalCode\Entity\PostalCode;
 use App\Module\PostalCode\Search\PostalCodeRangeFilter;
+use App\Module\PostalCode\Service\PostalCodeCheck;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -102,6 +103,34 @@ final class PostalCodeController extends AbstractListController
             // Stand der Daten (Herkunft des letzten Imports), z. B. DFBASIC_2026_m10.
             'source' => $this->entityManager->createQueryBuilder()->select('MAX(p.source)')->from(PostalCode::class, 'p')->getQuery()->getSingleScalarResult(),
             'total' => (int) $this->entityManager->createQueryBuilder()->select('COUNT(p.id)')->from(PostalCode::class, 'p')->getQuery()->getSingleScalarResult(),
+        ]);
+    }
+
+    /**
+     * PLZ-Abgleich: Zustell-PLZ ohne Verteilergebiet, PLZ in Verteilergebieten ohne Zustellung und – gegenüber einer
+     * gesicherten Version – seitdem hinzugekommene bzw. weggefallene Zustell-PLZ (nur lesen).
+     */
+    #[Route('/check', name: 'app_postal_code_check', methods: ['GET'])]
+    public function check(Request $request, PostalCodeCheck $check): Response
+    {
+        $versions = $check->versionsWithPostalCodes();
+        $input = (string) $request->query->get('version', '');
+        $since = null;
+        foreach ($versions as $version) {
+            if ($version->format('Y-m-d') === $input) {
+                $since = $version;
+            }
+        }
+        // Ohne Auswahl: gegenüber der neuesten Version mit gesicherten PLZ.
+        if (null === $since && '' === $input && [] !== $versions) {
+            $since = $versions[0];
+        }
+
+        return $this->render('postal_code/check.html.twig', [
+            'results' => $check->check($since),
+            'versions' => $versions,
+            'since' => $since,
+            'source' => $this->entityManager->createQueryBuilder()->select('MAX(p.source)')->from(PostalCode::class, 'p')->getQuery()->getSingleScalarResult(),
         ]);
     }
 

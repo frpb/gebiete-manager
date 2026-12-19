@@ -3,7 +3,10 @@
 {% block content %}
     {% import 'macros/listing.html.twig' as listing %}
     <div class="mb-4">
-        <h1 class="h3 mb-1">Postleitzahlen</h1>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <h1 class="h3 mb-1">Postleitzahlen</h1>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_postal_code_check') }}" title="Neue und weggefallene Zustell-PLZ gegenüber den Verteilergebieten und Versionen">PLZ-Abgleich</a>
+        </div>
         <p class="text-body-secondary mb-0">
             Postleitzahlen und Orte je Land (Deutschland: Deutsche Post)
             {%- if total %} – {{ total|number_format(0, ',', '.') }} Einträge, Stand {{ source }}{% endif %}.

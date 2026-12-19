@@ -2,6 +2,7 @@
 
 namespace App\Module\Zone\Service;
 
+use App\Module\PostalZone\Service\PostalZoneTakeover;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -17,9 +18,11 @@ use Doctrine\DBAL\Connection;
  *
  * Partner-, Produkt- und Hub-Stammdaten (srel_partner_version, sprd_product_version, shub_hub_version) werden beim
  * Anlegen eingefroren: Relid, Kürzel, Name, Adressen, Hub-Teilnahme, Produktausschluss bzw. Produkt aktiv/Reihenfolge
- * bzw. Hub-Name/Reihenfolge/Standort. Exporte einer Version lesen
- * diese Kopie. Beim Löschen einer Version verschwindet sie mit; beim Wiederherstellen bleiben die Stammdaten unverändert
- * (sie werden außerhalb der Versionen gepflegt).
+ * bzw. Hub-Name/Reihenfolge/Standort. Ebenso die Entfernungen von den Abgangsorten der Partner (sdis_distance_version),
+ * aus denen der Export die DE-Zonen berechnet, und die Zustell-PLZ der Postleitzahlen (spst_postal_code_version).
+ * Exporte einer Version lesen diese Kopie. Beim Löschen einer Version verschwindet sie mit; beim Wiederherstellen
+ * bleiben Stammdaten, Postleitzahlen und Entfernungs-Zwischenspeicher unverändert (sie werden außerhalb der Versionen
+ * gepflegt).
  */
 final class ZoneVersionService
 {
@@ -113,6 +116,8 @@ final class ZoneVersionService
             $connection->executeStatement('DELETE FROM srel_partner_version WHERE pve_valid_to = ?', [$validTo->format('Y-m-d')]);
             $connection->executeStatement('DELETE FROM sprd_product_version WHERE ppv_valid_to = ?', [$validTo->format('Y-m-d')]);
             $connection->executeStatement('DELETE FROM shub_hub_version WHERE hve_valid_to = ?', [$validTo->format('Y-m-d')]);
+            $connection->executeStatement('DELETE FROM sdis_distance_version WHERE dve_valid_to = ?', [$validTo->format('Y-m-d')]);
+            $connection->executeStatement('DELETE FROM spst_postal_code_version WHERE pcv_valid_to = ?', [$validTo->format('Y-m-d')]);
             $connection->executeStatement('DELETE FROM szon_version_info WHERE vin_valid_to = ?', [$validTo->format('Y-m-d')]);
 
             return (int) $connection->executeStatement(
@@ -180,7 +185,8 @@ final class ZoneVersionService
     }
 
     /**
-     * Friert die aktuellen Partner- (inkl. Adressen, Hubs, Produktausschluss) und Produkt-Stammdaten für die Version ein.
+     * Friert die aktuellen Partner- (inkl. Adressen, Hubs, Produktausschluss), Produkt- und Hub-Stammdaten sowie die
+     * gespeicherten Entfernungen von den Abgangsorten der Partner und die Zustell-PLZ für die Version ein.
      */
     private function copyMasterData(Connection $connection, string $validTo): void
     {
@@ -208,6 +214,27 @@ final class ZoneVersionService
             'INSERT INTO shub_hub_version (hve_valid_to, hve_code, hve_name, hve_sort, hve_lat, hve_lng)
              SELECT ?, hub_code, hub_name, hub_sort, hub_lat, hub_lng FROM shub_hub',
             [$validTo],
+        );
+        // Entfernungen von den Abgangsorten der Partner (Liefer-, sonst Rechnungsanschrift), damit die DE-Zonen der
+        // Version nicht vom Zwischenspeicher sdis_distance abhängen (der kann geleert oder neu gefüllt werden).
+        $connection->executeStatement(
+            'INSERT INTO sdis_distance_version (dve_valid_to, dve_from_cntcode, dve_from_plz, dve_to_cntcode, dve_to_plz, dve_km)
+             SELECT ?, d.dis_from_cntcode, d.dis_from_plz, d.dis_to_cntcode, d.dis_to_plz, d.dis_km
+             FROM sdis_distance d
+             WHERE d.dis_km IS NOT NULL AND EXISTS (
+                 SELECT 1 FROM srel_partner p JOIN sadr_address a ON a.adr_adrid = COALESCE(p.rel_delivery_adrid, p.rel_billing_adrid)
+                 WHERE a.adr_cntcode = d.dis_from_cntcode AND a.adr_postcode = d.dis_from_plz
+             )',
+            [$validTo],
+        );
+        // Zustell-PLZ zum Zeitpunkt der Version (ohne Ortsteile): welche PLZ galten damals, auch nach einem neuen Import.
+        $connection->executeStatement(
+            'INSERT INTO spst_postal_code_version (pcv_valid_to, pcv_cntcode, pcv_plz, pcv_oname, pcv_ozusatz, pcv_plz_art,
+                pcv_gemeinde, pcv_kreis, pcv_regierungsbezirk, pcv_bundesland, pcv_source)
+             SELECT DISTINCT ?, pst_cntcode, pst_plz, pst_oname, pst_ozusatz, pst_plz_art,
+                pst_gemeinde, pst_kreis, pst_regierungsbezirk, pst_bundesland, pst_source
+             FROM spst_postal_code WHERE pst_plz_art LIKE ?',
+            [$validTo, PostalZoneTakeover::DELIVERY_ART_PREFIX.'%'],
         );
     }
 

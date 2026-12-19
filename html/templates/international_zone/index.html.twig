@@ -39,8 +39,18 @@
                         </select>
                     </div>
                 {% endif %}
+                {# PLZ-Suche: eine PLZ, ein Anfang (z. B. 970) oder ein Bereich von–bis (z. B. 33100-61352). #}
+                <div>
+                    <label class="form-label small mb-1" for="izone-filter-zip">PLZ oder PLZ-Bereich</label>
+                    <input class="form-control form-control-sm" type="search" id="izone-filter-zip" name="zip" value="{{ app.request.query.get('zip', '') }}" maxlength="25"
+                           placeholder="z. B. 97070, 970 oder 33100-61352" title="Einzelne PLZ (97070), PLZ-Anfang (970) oder Bereich von-bis (33100-61352)" autocomplete="off" style="min-width: 16rem;">
+                </div>
                 {% if editMode %}<input type="hidden" name="mode" value="edit">{% endif %}
-                <button class="btn btn-outline-secondary btn-sm" type="submit">Filtern</button>
+                <button class="btn btn-outline-secondary btn-sm" type="submit">Suchen</button>
+                {% if app.request.query.get('zip', '') is not same as('') %}
+                    {# Nur die PLZ-Suche zurücksetzen; Land, Version und Modus bleiben. #}
+                    <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_international_zone_index', listParams|filter((v, k) => k not in ['zip', 'page'])) }}">Zurücksetzen</a>
+                {% endif %}
             </form>
             {% if currentVersion %}
                 <span class="badge text-bg-secondary align-self-center" title="Gesicherte Versionen können nicht bearbeitet werden">Version gültig ab {{ currentVersion|date('d.m.Y') }} – nur lesen</span>
