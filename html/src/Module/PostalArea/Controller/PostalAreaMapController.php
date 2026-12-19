@@ -321,8 +321,11 @@ final class PostalAreaMapController extends AbstractController
         return false !== $date && $this->versions->versionExists($date) ? $date : null;
     }
 
-    /** Gut unterscheidbare Farben: Farbton im goldenen Winkel versetzt, Helligkeit leicht wechselnd. */
-    private static function color(int $index): string
+    /**
+     * Gut unterscheidbare Farben: Farbton im goldenen Winkel versetzt, Helligkeit leicht wechselnd.
+     * Auch für die Kartenbearbeitung der PLZ-Zuordnung (PostalZoneMapEditor), damit Partner dort gleich aussehen.
+     */
+    public static function color(int $index): string
     {
         $hue = fmod($index * 137.508, 360);
         $lightness = [52, 40, 64][$index % 3];

@@ -578,6 +578,74 @@ a.app-lock-open:hover {
     .app-map-sidebar { height: 28rem; min-height: 0; }
 }
 
+/* PLZ-Zuordnung auf der Karte (postal_zone_map_controller.js): breitere Seitenleiste mit Legende, Auswahl, Formular. */
+.app-map-layout.app-pzm-layout { grid-template-columns: minmax(0, 1fr) 25rem; }
+@media (max-width: 991.98px) { .app-map-layout.app-pzm-layout { grid-template-columns: 1fr; } .app-pzm-sidebar { height: auto; max-height: none; } }
+.app-pzm-scroll { overflow-y: auto; }
+.app-pzm-section { border-top: 1px solid var(--bs-border-color-translucent); padding-top: .5rem; }
+.app-pzm-tools { position: absolute; top: 5.2rem; left: .65rem; z-index: 1000; }
+.app-pzm-tools .btn { width: 2.1rem; padding: .2rem 0; font-size: .95rem; line-height: 1.3; border: 1px solid rgba(0, 0, 0, .25); }
+.app-pzm-tools .btn.active { background: var(--bs-primary); color: #fff; border-color: var(--bs-primary); }
+.app-map[data-tool="box"], .app-map[data-tool="box"] .leaflet-interactive { cursor: crosshair; }
+.app-map[data-tool="brush"], .app-map[data-tool="brush"] .leaflet-interactive { cursor: cell; }
+.app-map[data-tool="pipette"], .app-map[data-tool="pipette"] .leaflet-interactive { cursor: copy; }
+.app-pzm-legend { max-height: 14rem; overflow-y: auto; }
+.app-pzm-legend-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .3rem; width: 100%;
+    padding: .1rem .3rem; border: 0; border-radius: var(--bs-border-radius-sm); background: none; color: inherit; text-align: left; }
+.app-pzm-legend-item:hover { background: var(--bs-tertiary-bg); }
+.app-pzm-legend-item.has-selection { background: var(--bs-secondary-bg); }
+.app-pzm-legend-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-pzm-legend-count { color: var(--bs-secondary-color); font-variant-numeric: tabular-nums; }
+.app-pzm-legend-count strong { color: var(--bs-body-color); }
+.app-pzm-chips { display: flex; flex-wrap: wrap; gap: .2rem; max-height: 5.5rem; overflow-y: auto; margin-top: .25rem; }
+.app-pzm-chip { display: inline-flex; align-items: center; gap: .2rem; padding: 0 .1rem 0 .35rem; font-size: .75rem; font-variant-numeric: tabular-nums;
+    border: 1px solid var(--bs-border-color); border-radius: 1rem; background: var(--bs-body-bg); color: inherit; }
+.app-pzm-chip:hover { border-color: var(--bs-secondary-color); }
+.app-pzm-chip [data-remove] { padding: 0 .3rem; border-radius: 1rem; color: var(--bs-secondary-color); }
+.app-pzm-chip [data-remove]:hover { background: var(--bs-danger-bg-subtle); color: var(--bs-danger); }
+.app-pzm-form fieldset:disabled { opacity: .55; }
+.app-pzm-field { padding: .2rem .3rem; margin: 0 -.3rem .25rem; border-radius: var(--bs-border-radius-sm); border-left: 3px solid transparent; }
+.app-pzm-field.is-touched { background: var(--bs-warning-bg-subtle); border-left-color: var(--bs-warning); }
+.app-pzm-field .input-group > .btn { padding-left: .45rem; padding-right: .45rem; }
+.app-pzm-hint { font-size: .75rem; color: var(--bs-secondary-color); min-height: 0; }
+.app-pzm-product { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .5rem; font-size: .8rem; border-radius: 1rem;
+    border: 1px solid var(--bs-border-color); background: var(--bs-body-bg); color: inherit; }
+.app-pzm-product:hover { border-color: var(--bs-secondary-color); }
+.app-pzm-product.is-on { background: var(--bs-danger-bg-subtle); border-color: var(--bs-danger-border-subtle); color: var(--bs-danger-text-emphasis); font-weight: 600; }
+.app-pzm-product.is-mixed { background: repeating-linear-gradient(45deg, var(--bs-tertiary-bg), var(--bs-tertiary-bg) 4px, var(--bs-body-bg) 4px, var(--bs-body-bg) 8px); }
+.app-pzm-product.is-touched { outline: 2px solid var(--bs-warning); outline-offset: 1px; }
+.app-pzm-product.is-inactive { opacity: .6; text-decoration: line-through; }
+.app-pzm-product-mark { display: inline-block; min-width: .7rem; text-align: center; font-weight: 700; }
+.app-pzm-history { max-height: 7rem; overflow-y: auto; }
+/* Partner-Dropdown im Formular */
+.app-pzm-field { position: relative; }
+.app-pzm-partner-swatch { padding: 0 .5rem; }
+.app-pzm-partner-swatch .app-map-swatch { width: .9rem; height: .9rem; margin: 0; border-radius: .2rem; }
+.app-map-swatch.is-none { background: transparent; border: 1px dashed var(--bs-secondary-color); }
+.app-map-swatch.is-mixed { background: repeating-linear-gradient(45deg, var(--bs-secondary-color) 0 2px, transparent 2px 4px); }
+.app-pzm-partner-toggle { padding: 0 .55rem; }
+.app-pzm-partner-menu { position: absolute; left: 0; right: 0; margin-top: 2px; z-index: 1060; max-height: 17rem; overflow-y: auto;
+    background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); border-radius: var(--bs-border-radius);
+    box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .2); padding: .25rem 0; }
+.app-pzm-partner-item { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; cursor: pointer; font-size: .85rem; line-height: 1.25; }
+.app-pzm-partner-item:hover { background: var(--bs-tertiary-bg); }
+.app-pzm-partner-item.is-active { background: var(--bs-primary-bg-subtle); }
+.app-pzm-partner-item.is-selected .app-pzm-partner-code::after { content: " ✓"; color: var(--bs-success); }
+.app-pzm-partner-item.is-inactive { opacity: .6; }
+.app-pzm-partner-item .app-map-swatch { flex: none; width: .85rem; height: .85rem; margin: 0; border-radius: .2rem; }
+.app-pzm-partner-code { flex: none; min-width: 3.2rem; font-weight: 600; }
+.app-pzm-partner-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bs-secondary-color); }
+.app-pzm-partner-count { flex: none; font-size: .75rem; padding: 0 .4rem; border-radius: 1rem; background: var(--bs-secondary-bg); }
+.app-pzm-partner-none { border-bottom: 1px solid var(--bs-border-color-translucent); margin-bottom: .2rem; }
+.app-pzm-partner-x { flex: none; width: .85rem; text-align: center; color: var(--bs-danger); }
+.app-pzm-partner-empty { padding: .4rem .6rem; font-size: .85rem; color: var(--bs-secondary-color); }
+.app-pzm-message { position: absolute; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 1000; max-width: 90%;
+    box-shadow: 0 .25rem .75rem rgba(0, 0, 0, .25); }
+.app-pzm-message[hidden] { display: none; }
+.leaflet-tooltip:has(.app-pzm-tooltip) { white-space: normal; width: 22rem; }
+.app-pzm-tooltip table { margin-top: .2rem; font-size: .8rem; }
+.app-pzm-tooltip th { font-weight: 400; color: #6c757d; padding-right: .5rem; vertical-align: top; }
+
 /* Partner-Standort auf der Karte: Punkt in Partnerfarbe mit dunklem Rand, inaktive Partner gestrichelt. */
 .app-map-location span {
     display: block;

@@ -77,6 +77,20 @@ final class MainMenuBuilder
             ]);
         }
 
+        // Administration (Importe, Datensicherung, Schnittstellen) direkt unter "Benutzer".
+        if ($this->security->isGranted('ROLE_ZONE_EDIT') || $this->security->isGranted('ROLE_ADMIN')) {
+            $menu->addChild('administration', [
+                'route' => 'app_administration',
+                'label' => 'Administration',
+                'attributes' => ['class' => 'nav-item'],
+                'linkAttributes' => ['class' => 'nav-link'],
+                'extras' => [
+                    'icon' => 'settings',
+                    'routes' => [['pattern' => '#^app_administration#']],
+                ],
+            ]);
+        }
+
         if ($this->security->isGranted('ROLE_ZONE_EDIT')) {
 
             $menu->addChild('countries', [

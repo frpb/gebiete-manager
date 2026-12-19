@@ -1,0 +1,211 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}Administration{% endblock %}
+
+{% block content %}
+    {% import 'macros/icon.html.twig' as icons %}
+    <h1 class="h3 mb-4">Administration</h1>
+
+    {% if canImport %}
+        {# Post-Rohdatei hochladen und importieren (PostalCodeImportController, gleicher Import wie app:postal-code:import). #}
+        <section class="card app-dashboard-card" aria-labelledby="postal-code-import-title">
+            <div class="card-body">
+                <h2 class="h5 card-title" id="postal-code-import-title">Postleitzahlen importieren</h2>
+                <p class="small text-body-secondary">
+                    Rohdatei der Deutschen Post (DFBASIC_&lt;Jahr&gt;_m&lt;Monat&gt;.txt, Semikolon-getrennt, höchstens 40 MB) hochladen.
+                    Die Postleitzahlen des gewählten Landes werden komplett ersetzt, andere Länder bleiben unverändert.
+                    Bei einem Fehler in der Datei wird nichts geändert. Danach im <a href="{{ path('app_postal_code_check') }}">PLZ-Abgleich</a> prüfen, welche Zustell-PLZ neu oder
+                    weggefallen sind, und die PLZ-Zuordnung bei Bedarf mit „Daten holen“ aktualisieren.
+                </p>
+                <p class="small mb-3" data-postal-code-stock>
+                    Aktueller Stand:
+                    {% for stock in postalCodeStock %}
+                        <span class="text-nowrap"><strong>{{ stock.country }}</strong> {{ stock.source }} ({{ stock.rows|number_format(0, ',', '.') }} Zeilen)</span>{{ not loop.last ? ' · ' }}
+                    {% else %}
+                        <span class="text-body-secondary">noch keine Postleitzahlen importiert</span>
+                    {% endfor %}
+                </p>
+
+                <form class="d-flex flex-wrap align-items-end gap-2" method="post" action="{{ path('app_postal_code_import') }}" enctype="multipart/form-data"
+                      data-turbo-confirm="Die Postleitzahlen des gewählten Landes werden durch den Inhalt der Datei ersetzt. Fortfahren?"
+                      data-confirm-title="Postleitzahlen importieren" data-confirm-button="Importieren" data-confirm-variant="danger">
+                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                    <div>
+                        <label class="form-label small mb-1" for="postal-code-import-file">Datei</label>
+                        <input class="form-control form-control-sm" type="file" id="postal-code-import-file" name="file" accept=".txt,.csv" required>
+                    </div>
+                    <div>
+                        <label class="form-label small mb-1" for="postal-code-import-country">Land</label>
+                        <select class="form-select form-select-sm" id="postal-code-import-country" name="country">
+                            {% for code, name in importCountries %}
+                                <option value="{{ code }}"{{ code == 'DE' ? ' selected' }}>{{ name }} ({{ code }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" id="postal-code-import-dry-run" name="dryRun" value="1">
+                        <label class="form-check-label small" for="postal-code-import-dry-run" title="Datei nur lesen und prüfen, nichts ändern">Nur prüfen</label>
+                    </div>
+                    <button class="btn btn-danger btn-sm" type="submit">{{ icons.icon('upload') }} Hochladen und importieren</button>
+                </form>
+            </div>
+        </section>
+
+        {# PLZ-Flächen für die Karte (PostalAreaImportController). #}
+        <section class="card app-dashboard-card mt-4" aria-labelledby="postal-area-import-title">
+            <div class="card-body">
+                <h2 class="h5 card-title" id="postal-area-import-title">PLZ-Flächen importieren</h2>
+                <p class="small text-body-secondary">
+                    Flächen der Postleitzahlgebiete für die Karte als GeoJSON-FeatureCollection hochladen (.geojson/.json, gepackt auch als .zip oder .gz,
+                    höchstens {{ postalAreaUploadLimit }}), z. B. aus OpenStreetMap oder von der Deutschen Post. Die PLZ muss in der Eigenschaft
+                    „postcode“, „plz“ oder „plz_code“ stehen. Die Flächen des gewählten Landes werden komplett ersetzt und für die Karte vereinfacht.
+                    Größere Dateien auf dem Server mit <code>php bin/console app:postal-area:import &lt;datei&gt;</code> einlesen.
+                </p>
+                <p class="small mb-3">
+                    Aktueller Stand:
+                    {% for stock in postalAreaStock %}
+                        <span class="text-nowrap"><strong>{{ stock.country }}</strong> {{ stock.source }} ({{ stock.rows|number_format(0, ',', '.') }} PLZ, {{ stock.importedAt|date('d.m.Y') }})</span>{{ not loop.last ? ' · ' }}
+                    {% else %}
+                        <span class="text-body-secondary">noch keine PLZ-Flächen importiert</span>
+                    {% endfor %}
+                </p>
+
+                <form class="d-flex flex-wrap align-items-end gap-2" method="post" action="{{ path('app_postal_area_import') }}" enctype="multipart/form-data"
+                      data-turbo-confirm="Die PLZ-Flächen des gewählten Landes werden durch den Inhalt der Datei ersetzt. Fortfahren?"
+                      data-confirm-title="PLZ-Flächen importieren" data-confirm-button="Importieren" data-confirm-variant="danger">
+                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                    <div>
+                        <label class="form-label small mb-1" for="postal-area-import-file">Datei</label>
+                        <input class="form-control form-control-sm" type="file" id="postal-area-import-file" name="file" accept=".geojson,.json,.zip,.gz" required>
+                    </div>
+                    <div>
+                        <label class="form-label small mb-1" for="postal-area-import-source">Quelle / Stand</label>
+                        <input class="form-control form-control-sm" type="text" id="postal-area-import-source" name="source" maxlength="100" placeholder="z. B. Deutsche Post 2027-01">
+                    </div>
+                    <div>
+                        <label class="form-label small mb-1" for="postal-area-import-country">Land</label>
+                        <select class="form-select form-select-sm" id="postal-area-import-country" name="country">
+                            {% for code, name in importCountries %}
+                                <option value="{{ code }}"{{ code == 'DE' ? ' selected' }}>{{ name }} ({{ code }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" id="postal-area-import-dry-run" name="dryRun" value="1">
+                        <label class="form-check-label small" for="postal-area-import-dry-run" title="Datei nur lesen und prüfen, nichts ändern">Nur prüfen</label>
+                    </div>
+                    <button class="btn btn-danger btn-sm" type="submit">{{ icons.icon('upload') }} Hochladen und importieren</button>
+                </form>
+            </div>
+        </section>
+    {% endif %}
+
+    {# Gesamten Datenbestand sichern / einspielen (BackupController, nur Administratoren). #}
+    {% if is_granted('ROLE_ADMIN') %}
+        <section class="card app-dashboard-card mt-4" aria-labelledby="backup-title">
+            <div class="card-body">
+                <h2 class="h5 card-title" id="backup-title">Datensicherung</h2>
+                <p class="small text-body-secondary">
+                    Sichert den Datenbestand (Zonen und Versionen, Länder, Partner, Hubs, Produkte,
+                    Postleitzahlen, PLZ-Zuordnung) als komprimierte SQL-Datei (.sql.gz).
+                    <strong>Keine Zugangsdaten:</strong> Benutzer, Passwörter und Rollen sind nicht enthalten.
+                </p>
+                <form class="mb-4" method="post" action="{{ path('app_backup_download') }}" data-turbo="false">
+                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                    <button class="btn btn-primary btn-sm" type="submit">{{ icons.icon('download') }} Sicherung herunterladen</button>
+                </form>
+
+                <h3 class="h6 mb-2">Sicherung einspielen</h3>
+                <p class="small text-body-secondary">
+                    Ersetzt den <strong>gesamten Datenbestand</strong> durch den Inhalt der Sicherung (.sql oder .sql.gz, höchstens 40 MB).
+                    Benutzer und Passwörter bleiben unverändert, auch wenn eine ältere Sicherung sie noch enthält.
+                    Vorher wird der aktuelle Stand automatisch unter var/backup gesichert.
+                    Mit „Nur prüfen“ wird die Datei nur gelesen und geprüft.
+                </p>
+                <form class="d-flex flex-wrap align-items-end gap-2" method="post" action="{{ path('app_backup_restore') }}" enctype="multipart/form-data"
+                      data-turbo-confirm="Den gesamten Datenbestand durch die Sicherung ersetzen? Alle Änderungen seit dieser Sicherung gehen verloren (der aktuelle Stand wird vorher unter var/backup gesichert)."
+                      data-confirm-title="Sicherung einspielen" data-confirm-button="Einspielen" data-confirm-variant="danger">
+                    <input type="hidden" name="_token" value="{{ csrf_token('submit') }}" data-controller="csrf-protection">
+                    <div>
+                        <label class="form-label small mb-1" for="backup-restore-file">Sicherungsdatei</label>
+                        <input class="form-control form-control-sm" type="file" id="backup-restore-file" name="file" accept=".sql,.gz" required>
+                    </div>
+                    <div class="form-check mb-1">
+                        <input class="form-check-input" type="checkbox" id="backup-restore-dry-run" name="dryRun" value="1">
+                        <label class="form-check-label small" for="backup-restore-dry-run" title="Datei nur lesen und prüfen, nichts ändern">Nur prüfen</label>
+                    </div>
+                    <button class="btn btn-danger btn-sm" type="submit">{{ icons.icon('upload') }} Hochladen und einspielen</button>
+                </form>
+            </div>
+        </section>
+    {% endif %}
+
+    {# Schnittstellen (SettingController, nur Administratoren): Entfernungsdienst – der Token wird nie angezeigt. #}
+    {% if distanceApi %}
+        <section class="card app-dashboard-card mt-4" aria-labelledby="interfaces-title">
+            <div class="card-body">
+                <h2 class="h5 card-title" id="interfaces-title">Schnittstellen</h2>
+                <h3 class="h6 mb-2">Entfernungen (PLZ-Zuordnung, deutsche Zonen)</h3>
+                <p class="small text-body-secondary mb-2">
+                    Straßenentfernung vom Zustellpartner zur PLZ. Jede Strecke wird nur einmal abgefragt und gespeichert.
+                </p>
+                <form method="post" action="{{ path('app_setting_distance_api') }}" autocomplete="off">
+                    <input type="hidden" name="_token" value="{{ csrf_token('setting-distance-api') }}">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="service" id="distance-service-geo" value="geo"{{ distanceApi.service == 'geo' ? ' checked' }}>
+                        <label class="form-check-label small" for="distance-service-geo"><strong>Geo-Service</strong> (intern, ohne Anmeldung; Land als Kfz-Kennzeichen, z. B. D)</label>
+                    </div>
+                    <div class="ms-4 mb-3" style="max-width: 24rem">
+                        <label class="form-label small mb-1" for="distance-geo-url">Adresse</label>
+                        <input class="form-control form-control-sm" type="url" id="distance-geo-url" name="geoUrl" value="{{ distanceApi.geoUrl }}" placeholder="http://geo-web/distance">
+                    </div>
+
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="service" id="distance-service-osl" value="osl"{{ distanceApi.service == 'osl' ? ' checked' }}>
+                        <label class="form-check-label small" for="distance-service-osl">
+                            <strong>Distance-API OSL-Clearing</strong> – Token:
+                            {% if distanceApi.token.readable %}
+                                <span class="badge text-bg-success">hinterlegt</span> seit {{ distanceApi.token.updatedAt|date('d.m.Y H:i') }}
+                            {% elseif distanceApi.token.stored %}
+                                <span class="badge text-bg-danger">nicht lesbar</span> (anderes APP_SECRET?) – bitte neu eintragen
+                            {% else %}
+                                <span class="badge text-bg-secondary">nicht hinterlegt</span>
+                            {% endif %}
+                        </label>
+                    </div>
+                    <div class="ms-4 mb-3 d-flex flex-wrap align-items-end gap-2">
+                        <div style="min-width: 18rem">
+                            <label class="form-label small mb-1" for="distance-api-url">Adresse</label>
+                            <input class="form-control form-control-sm" type="url" id="distance-api-url" name="url" value="{{ distanceApi.url }}">
+                        </div>
+                        <div style="min-width: 18rem">
+                            <label class="form-label small mb-1" for="distance-api-token">Token (x-gravitee-api-key)</label>
+                            <input class="form-control form-control-sm" type="password" id="distance-api-token" name="token" autocomplete="new-password"
+                                   placeholder="{{ distanceApi.token.stored ? 'leer lassen = unverändert' : 'Token einfügen' }}">
+                        </div>
+                        {% if distanceApi.token.stored %}
+                            <div class="form-check mb-1">
+                                <input class="form-check-input" type="checkbox" id="distance-api-delete" name="deleteToken" value="1">
+                                <label class="form-check-label small" for="distance-api-delete">Token löschen</label>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-danger btn-sm" type="submit">Speichern</button>
+                        <button class="btn btn-outline-secondary btn-sm" type="submit" formaction="{{ path('app_setting_distance_api_test') }}" formnovalidate
+                                title="Testet den zuletzt gespeicherten Dienst mit Kassel (34117) → Dresden (01067)">Verbindung testen</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    {% endif %}
+
+    {# Fußzeile: Server-Versionen, nur für Administratoren (ServerInfoExtension). #}
+    {% if is_granted('ROLE_ADMIN') %}
+        {% set server = server_versions() %}
+        <footer class="small text-body-secondary mt-4 pt-2 border-top">
+            PHP {{ server.php }} · Apache {{ server.apache ?? 'unbekannt' }}
+        </footer>
+    {% endif %}
+{% endblock %}

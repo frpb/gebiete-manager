@@ -1,0 +1,196 @@
+{% extends 'layout/app.html.twig' %}
+
+{% block title %}PLZ-Zuordnung – Karte{% endblock %}
+
+{% block content %}
+    {% import 'macros/icon.html.twig' as icons %}
+    <div class="app-map-page app-pzm-page"
+         data-controller="postal-zone-map"
+         data-postal-zone-map-areas-url-value="{{ path('app_postal_area_map_areas') }}"
+         data-postal-zone-map-data-url-value="{{ path('app_postal_zone_map_data') }}"
+         data-postal-zone-map-apply-url-value="{{ path('app_postal_zone_map_apply') }}"
+         data-postal-zone-map-restore-url-value="{{ path('app_postal_zone_map_restore') }}"
+         data-postal-zone-map-list-url-value="{{ path('app_postal_zone_index') }}"
+         data-postal-zone-map-can-edit-value="{{ canEdit ? 'true' : 'false' }}"
+         data-postal-zone-map-csrf-value="{{ canEdit ? csrf_token('postal-zone-map') : '' }}">
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+            <div>
+                <h1 class="h3 mb-1">PLZ-Zuordnung</h1>
+                <p class="small fst-italic text-body-secondary mb-0">
+                    Deutschland auf der Karte: PLZ auswählen und alle Werte auf einmal ändern. Gespeichert wird in der PLZ-Zuordnung;
+                    in die Zonen kommen die Werte wie bisher mit „Daten schreiben“ in der Liste.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                {# Umschalter Liste / Karte #}
+                <div class="btn-group" role="group" aria-label="Ansicht">
+                    <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_postal_zone_index', {country: 'DE'}) }}" data-postal-zone-map-target="listLink">Liste</a>
+                    <span class="btn btn-secondary btn-sm active" aria-current="page">Karte</span>
+                </div>
+                {% if rowCount > 0 and areaCount > 0 %}
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-action="postal-zone-map#toggleFullscreen"
+                            data-postal-zone-map-target="fullscreenButton" title="Karte im Vollbild (Esc beendet)">{{ icons.icon('maximize') }} Vollbild</button>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if areaCount == 0 %}
+            <div class="alert alert-warning">Es sind noch keine PLZ-Flächen importiert (Administration → „PLZ-Flächen importieren“).</div>
+        {% elseif rowCount == 0 %}
+            <div class="alert alert-info">
+                Die PLZ-Zuordnung für Deutschland ist leer. Bitte zuerst in der <a href="{{ path('app_postal_zone_index') }}">Liste</a>
+                mit „Daten holen“ (Land Deutschland) die Werte aus den aktuellen Zonen übernehmen.
+            </div>
+        {% else %}
+            <div class="app-map-layout app-pzm-layout" data-postal-zone-map-target="layout">
+                <div class="app-map-wrapper">
+                    <div class="app-map" data-postal-zone-map-target="map" aria-label="Deutschlandkarte der PLZ-Zuordnung" tabindex="0"></div>
+                    <div class="app-map-status small" data-postal-zone-map-target="status" role="status">Karte wird geladen …</div>
+                    {# Meldungen (gespeichert, Fehler) schweben unten über der Karte, ohne die Seitenleiste zu verschieben. #}
+                    <div class="app-pzm-message small" data-postal-zone-map-target="message" role="status" aria-live="polite" hidden></div>
+                    {# Werkzeuge: Verschieben, Rechteck, Pinsel, Pipette #}
+                    <div class="app-pzm-tools btn-group-vertical shadow-sm" role="group" aria-label="Auswahlwerkzeug" data-postal-zone-map-target="tools">
+                        <button type="button" class="btn btn-light btn-sm active" data-tool="pan" data-action="postal-zone-map#selectTool"
+                                title="Verschieben und klicken (V)&#10;Klick: PLZ auswählen · Strg/Shift+Klick: hinzufügen/entfernen">✋</button>
+                        <button type="button" class="btn btn-light btn-sm" data-tool="box" data-action="postal-zone-map#selectTool"
+                                title="Rechteck aufziehen (R)&#10;Fügt alle PLZ im Rechteck hinzu · mit Alt: entfernen&#10;Tipp: Shift+Ziehen geht immer">⬚</button>
+                        <button type="button" class="btn btn-light btn-sm" data-tool="brush" data-action="postal-zone-map#selectTool"
+                                title="Pinsel (B)&#10;Mit gedrückter Maustaste über PLZ fahren · mit Alt: entfernen">🖌</button>
+                        {% if canEdit %}
+                            <button type="button" class="btn btn-light btn-sm" data-tool="pipette" data-action="postal-zone-map#selectTool"
+                                    title="Pipette (P)&#10;Klick auf eine PLZ übernimmt ihre Werte ins Formular · Tipp: Alt+Klick geht immer">💧</button>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <aside class="app-map-sidebar app-pzm-sidebar card">
+                    <div class="card-body p-2 d-flex flex-column gap-2 app-pzm-scroll">
+                        {# 1. Färben nach + Legende #}
+                        <section aria-labelledby="pzm-color-title">
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <label class="small fw-semibold text-nowrap" id="pzm-color-title" for="pzm-color">Färben nach</label>
+                                <select class="form-select form-select-sm" id="pzm-color" data-postal-zone-map-target="colorBy" data-action="postal-zone-map#changeColoring">
+                                    <option value="deliveryPartner">Verteilergebiet Zustellung</option>
+                                    <option value="pickupPartner">Verteilergebiet Abholung</option>
+                                    <option value="deliveryHours">Laufzeit Zustellung</option>
+                                    <option value="pickupHours">Laufzeit Abholung</option>
+                                    <option value="products">Produktausschluss (Gebiet)</option>
+                                    <option value="effectiveProducts">Produktausschluss wirksam (mit Partner)</option>
+                                    <option value="edited">Von Hand geändert</option>
+                                </select>
+                            </div>
+                            <input class="form-control form-control-sm mb-1" type="search" placeholder="Legende filtern …" aria-label="Legende filtern"
+                                   data-postal-zone-map-target="legendFilter" data-action="input->postal-zone-map#renderLegend">
+                            <ul class="list-unstyled small mb-0 app-pzm-legend" data-postal-zone-map-target="legend"></ul>
+                            <div class="form-text mt-1">Klick auf einen Eintrag wählt seine PLZ aus, mit Strg/Shift zusätzlich.</div>
+                        </section>
+
+                        {# 2. Auswahl #}
+                        <section class="app-pzm-section" aria-labelledby="pzm-selection-title">
+                            <div class="d-flex align-items-baseline justify-content-between gap-2">
+                                <h2 class="app-map-details-title mb-1" id="pzm-selection-title">Auswahl</h2>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-link btn-sm p-0" data-action="postal-zone-map#zoomToSelection" data-postal-zone-map-target="zoomButton" disabled>Zoom</button>
+                                    <button type="button" class="btn btn-link btn-sm p-0" data-action="postal-zone-map#clearSelection" data-postal-zone-map-target="clearButton" disabled title="Esc">Aufheben</button>
+                                </div>
+                            </div>
+                            <form class="input-group input-group-sm mb-1" data-action="submit->postal-zone-map#selectRanges">
+                                <input class="form-control" type="text" autocomplete="off" data-postal-zone-map-target="ranges" data-action="keydown->postal-zone-map#rangesKeydown"
+                                       placeholder="PLZ auswählen, z. B. 34537; 345; 34500-34599" aria-label="PLZ oder Bereiche auswählen"
+                                       title="Einzelne PLZ, Anfänge oder Bereiche von–bis, mehrere mit Semikolon. Enter: Auswahl ersetzen, Shift+Enter: hinzufügen">
+                                <button class="btn btn-outline-secondary" type="submit">Auswählen</button>
+                            </form>
+                            <div class="small" data-postal-zone-map-target="selectionSummary"></div>
+                            <div class="app-pzm-chips" data-postal-zone-map-target="chips"></div>
+                        </section>
+
+                        {# 3. Bearbeiten #}
+                        {% if canEdit %}
+                            <section class="app-pzm-section" aria-labelledby="pzm-edit-title">
+                                <h2 class="app-map-details-title mb-1" id="pzm-edit-title">Werte der Auswahl</h2>
+                                <form class="app-pzm-form" data-postal-zone-map-target="form" data-action="submit->postal-zone-map#apply keydown->postal-zone-map#formKeydown" autocomplete="off" novalidate>
+                                    <fieldset data-postal-zone-map-target="fieldset" disabled>
+                                        {% for field, label in {deliveryPartner: 'Verteilergebiet Zustellung', pickupPartner: 'Verteilergebiet Abholung'} %}
+                                            <div class="app-pzm-field" data-field="{{ field }}">
+                                                <label class="form-label small mb-0" for="pzm-{{ field }}">{{ label }}</label>
+                                                <div class="input-group input-group-sm">
+                                                    <span class="input-group-text app-pzm-partner-swatch" data-partner-swatch="{{ field }}"><span class="app-map-swatch"></span></span>
+                                                    <input class="form-control" id="pzm-{{ field }}" data-field-input="{{ field }}" role="combobox" aria-autocomplete="list"
+                                                           aria-expanded="false" aria-controls="pzm-{{ field }}-menu"
+                                                           data-action="input->postal-zone-map#partnerInput focus->postal-zone-map#openPartnerMenu click->postal-zone-map#openPartnerMenu keydown->postal-zone-map#partnerKeydown blur->postal-zone-map#partnerBlur"
+                                                           placeholder="Partner wählen …">
+                                                    <button class="btn btn-outline-secondary app-pzm-partner-toggle" type="button" tabindex="-1" data-action="mousedown->postal-zone-map#keepFocus postal-zone-map#togglePartnerMenu" data-field="{{ field }}" title="Partnerliste öffnen" aria-label="Partnerliste öffnen">▾</button>
+                                                    <button class="btn btn-outline-secondary app-pzm-reset" type="button" data-action="postal-zone-map#resetField" data-field="{{ field }}" title="Änderung an diesem Feld verwerfen" hidden>↺</button>
+                                                </div>
+                                                <div class="app-pzm-partner-menu" id="pzm-{{ field }}-menu" role="listbox" data-partner-menu="{{ field }}" hidden></div>
+                                                <div class="app-pzm-hint" data-field-hint="{{ field }}"></div>
+                                            </div>
+                                        {% endfor %}
+                                        {% for field, label in {deliveryHours: 'Laufzeit Zustellung', pickupHours: 'Laufzeit Abholung'} %}
+                                            <div class="app-pzm-field" data-field="{{ field }}">
+                                                <label class="form-label small mb-0" for="pzm-{{ field }}">{{ label }} <span class="text-body-secondary">(Std.)</span></label>
+                                                <div class="input-group input-group-sm">
+                                                    <input class="form-control" id="pzm-{{ field }}" inputmode="numeric" maxlength="4" data-field-input="{{ field }}"
+                                                           data-action="input->postal-zone-map#fieldInput" placeholder="Stunden">
+                                                    {% for hours in [24, 48, 72] %}
+                                                        <button class="btn btn-outline-secondary" type="button" data-action="postal-zone-map#quickHours" data-field="{{ field }}" data-hours="{{ hours }}">{{ hours }}</button>
+                                                    {% endfor %}
+                                                    <button class="btn btn-outline-secondary" type="button" data-action="postal-zone-map#clearField" data-field="{{ field }}" title="Laufzeit leeren">leeren</button>
+                                                    <button class="btn btn-outline-secondary app-pzm-reset" type="button" data-action="postal-zone-map#resetField" data-field="{{ field }}" title="Änderung an diesem Feld verwerfen" hidden>↺</button>
+                                                </div>
+                                                <div class="app-pzm-hint" data-field-hint="{{ field }}"></div>
+                                            </div>
+                                        {% endfor %}
+                                        <div class="app-pzm-field" data-field="products">
+                                            <div class="d-flex justify-content-between align-items-baseline">
+                                                <span class="form-label small mb-0">Produktausschluss</span>
+                                                <button class="btn btn-link btn-sm p-0 app-pzm-reset" type="button" data-action="postal-zone-map#resetField" data-field="products" hidden>↺ verwerfen</button>
+                                            </div>
+                                            <div class="d-flex flex-wrap gap-1" data-postal-zone-map-target="products"></div>
+                                            <div class="app-pzm-hint" data-field-hint="products"></div>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2 align-items-center mt-2">
+                                            <button class="btn btn-danger btn-sm" type="submit" data-postal-zone-map-target="applyButton" disabled>Übernehmen</button>
+                                            <button class="btn btn-outline-secondary btn-sm" type="button" data-action="postal-zone-map#discard" data-postal-zone-map-target="discardButton" disabled>Verwerfen</button>
+                                        </div>
+                                        <div class="small text-body-secondary mt-1" data-postal-zone-map-target="changeSummary"></div>
+                                    </fieldset>
+                                </form>
+                            </section>
+
+                            {# 4. Verlauf #}
+                            <section class="app-pzm-section" aria-labelledby="pzm-history-title">
+                                <div class="d-flex align-items-center justify-content-between gap-2">
+                                    <h2 class="app-map-details-title mb-0" id="pzm-history-title">Verlauf</h2>
+                                    <div class="btn-group btn-group-sm">
+                                        <button type="button" class="btn btn-outline-secondary" data-action="postal-zone-map#undo" data-postal-zone-map-target="undoButton" disabled title="Rückgängig (Strg+Z)">↶ Rückgängig</button>
+                                        <button type="button" class="btn btn-outline-secondary" data-action="postal-zone-map#redo" data-postal-zone-map-target="redoButton" disabled title="Wiederholen (Strg+Y)">↷</button>
+                                    </div>
+                                </div>
+                                <ol class="small mb-0 mt-1 ps-3 app-pzm-history" data-postal-zone-map-target="history"></ol>
+                            </section>
+                        {% endif %}
+
+                        <details class="small app-pzm-section">
+                            <summary class="fw-semibold">Bedienung</summary>
+                            <ul class="mb-0 ps-3 mt-1">
+                                <li><strong>Klick</strong> wählt eine PLZ, <strong>Strg/Shift+Klick</strong> fügt hinzu oder entfernt.</li>
+                                <li><strong>Shift+Ziehen</strong> oder Werkzeug ⬚: alle PLZ im Rechteck (mit <strong>Alt</strong> entfernen).</li>
+                                <li>Pinsel 🖌: mit gedrückter Maustaste über die PLZ fahren.</li>
+                                {% if canEdit %}
+                                    <li><strong>Alt+Klick</strong> oder Pipette 💧: Werte einer PLZ ins Formular übernehmen.</li>
+                                    <li>Nur geänderte Felder (gelb) werden übernommen, die übrigen bleiben je PLZ, wie sie sind. <strong>Enter</strong> übernimmt.</li>
+                                    <li><strong>Strg+Z</strong> / <strong>Strg+Y</strong>: rückgängig / wiederholen.</li>
+                                {% endif %}
+                                <li><strong>Esc</strong> hebt die Auswahl auf. Tasten V, R, B{{ canEdit ? ', P' }} wechseln das Werkzeug.</li>
+                            </ul>
+                        </details>
+                    </div>
+                </aside>
+            </div>
+            <p class="small text-body-secondary mt-2 mb-0" data-postal-zone-map-target="footer">
+                Graue Flächen ohne Rand sind nicht in der PLZ-Zuordnung (keine Zustell-PLZ). Karte © OpenStreetMap-Mitwirkende.
+            </p>
+        {% endif %}
+    </div>
+{% endblock %}

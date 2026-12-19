@@ -14,7 +14,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Upload der PLZ-Flächen (GeoJSON, .gz oder .zip) vom Dashboard aus, danach derselbe Import wie
+ * Upload der PLZ-Flächen (GeoJSON, .gz oder .zip) aus der Administration, danach derselbe Import wie
  * app:postal-area:import: Die Flächen des Landes werden in einer Transaktion ersetzt; bei einem Fehler
  * bleibt der alte Stand. Die Datei wird nach dem Import gelöscht (sie kann mehrere 10 MB groß sein).
  */
@@ -33,7 +33,7 @@ final class PostalAreaImportController extends AbstractController
     #[Route('/map/import', name: 'app_postal_area_import', methods: ['POST'])]
     public function import(Request $request): RedirectResponse
     {
-        $back = $this->redirectToRoute('app_dashboard');
+        $back = $this->redirectToRoute('app_administration');
         $limit = self::uploadLimit();
         if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
             $this->addFlash('danger', 'Die Sitzung ist abgelaufen oder die Datei war zu groß (höchstens '.$limit.'). Bitte erneut versuchen.');

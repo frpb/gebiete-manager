@@ -7,25 +7,42 @@
     {% import 'macros/icon.html.twig' as icons %}
     {% import _self as pz %}
 
-    <div class="mb-3">
-        <h1 class="h3 mb-1">PLZ-Zuordnung</h1>
-        <p class="text-body-secondary mb-0">
-            Werte der Zonen je Land, PLZ und Ort: Laufzeiten, Produktausschluss und Verteilergebiete.
-            Die Orte kommen aus den Postleitzahlen (nur Zustell-PLZ), die Werte per „Daten holen“ aus den aktuellen Zonen; „Daten schreiben“ schreibt sie dorthin zurück. Gesicherte Versionen werden weder gelesen noch geändert.
-            {% if canEdit %}Doppelklick auf eine Zeile zum Bearbeiten.{% endif %}
-        </p>
+    <div class="mb-3 d-flex flex-wrap align-items-start justify-content-between gap-2">
+        <div>
+            <h1 class="h3 mb-1">PLZ-Zuordnung</h1>
+            <p class="text-body-secondary mb-0">
+                Werte der Zonen je Land und PLZ: Laufzeiten, Produktausschluss und Verteilergebiete.
+                Jede PLZ steht genau einmal da, ihre Orte zusammengefasst; PLZ und Orte kommen aus den Postleitzahlen (nur Zustell-PLZ), die Werte per „Daten holen“ aus den aktuellen Zonen; „Daten schreiben“ schreibt sie dorthin zurück. Gesicherte Versionen werden weder gelesen noch geändert.
+                {% if canEdit %}Doppelklick auf eine Zeile zum Bearbeiten.{% endif %}
+            </p>
+        </div>
+        {# Umschalter Liste / Karte (Karte: nur Deutschland) #}
+        <div class="btn-group" role="group" aria-label="Ansicht">
+            <span class="btn btn-secondary btn-sm active" aria-current="page">Liste</span>
+            <a class="btn btn-outline-secondary btn-sm" href="{{ path('app_postal_zone_map') }}" data-turbo="false" title="PLZ-Zuordnung Deutschland auf der Karte bearbeiten">{{ icons.icon('layers') }} Karte</a>
+        </div>
     </div>
 
     {% if status is not empty %}
-        <p class="small text-body-secondary mb-3">
+        <div class="small text-body-secondary mb-3 d-flex flex-wrap align-items-center gap-3">
             {% for entry in status %}
-                <span class="me-3">
+                <span class="d-inline-flex flex-wrap align-items-center gap-1">
                     <span class="badge text-bg-secondary">{{ entry.country }}</span>
                     {{ entry.rows|number_format(0, ',', '.') }} Zeilen{% if entry.version %} aus Version gültig ab {{ entry.version }}{% endif %},
                     übernommen {{ entry.takenAt ? entry.takenAt|date('d.m.Y H:i') : '–' }}{% if entry.edited %}, {{ entry.edited|number_format(0, ',', '.') }} von Hand geändert{% endif %}
+                    {% if canEdit and entry.edited %}
+                        {# Änderungen verwerfen: geänderte Zeilen wieder auf die Werte der aktuellen Zonen (PostalZoneTakeover::discardEdits). #}
+                        <form class="d-inline ms-1" method="post" action="{{ path('app_postal_zone_discard') }}"
+                              data-turbo-confirm="Alle {{ entry.edited|number_format(0, ',', '.') }} von Hand geänderten Zeilen für {{ entry.country }} bekommen wieder die Werte aus den aktuellen Zonen (wie bei „Daten holen“). Alle anderen Zeilen bleiben unverändert. Das lässt sich nicht rückgängig machen. Fortfahren?"
+                              data-confirm-title="Änderungen verwerfen" data-confirm-button="Änderungen verwerfen" data-confirm-variant="danger">
+                            <input type="hidden" name="country" value="{{ entry.country }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('postal-zone-discard') }}">
+                            <button class="btn btn-outline-danger btn-sm py-0" type="submit" title="Von Hand geänderte Zeilen für {{ entry.country }} wieder auf die Werte der aktuellen Zonen setzen">Änderungen verwerfen</button>
+                        </form>
+                    {% endif %}
                 </span>
             {% endfor %}
-        </p>
+        </div>
     {% endif %}
 
     {% if canEdit %}

@@ -10,7 +10,7 @@ use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * PLZ-Zuordnung: je Land / PLZ / Ort (DISTINCT aus den Postleitzahlen der Post) die Werte der Zonentypen
+ * PLZ-Zuordnung: je Land und PLZ (eine Zeile, Orte zusammengefasst in pzo_ort; aus den Postleitzahlen der Post) die Werte der Zonentypen
  *   OSL-LAUFZ-DELIVERY (Laufzeit Zustellung), OSL-LAUFZ-PICKUP (Laufzeit Abholung), OSL-PROD (Produktausschluss),
  *   OSL-V-GEB (Verteilergebiet Zustellung) und OSL-AB-GEB (Verteilergebiet Abholung).
  *

@@ -7,8 +7,8 @@ use Doctrine\DBAL\Connection;
 /**
  * "Aus Zonen übernehmen": baut die PLZ-Zuordnung eines Landes (oder aller Länder mit Postleitzahlen) neu auf.
  *
- *  - Zeilen: DISTINCT Land / PLZ / Ort (ONAME) aus den Postleitzahlen der Post (spst_postal_code),
- *    nur Zustell-PLZ (PLZ-Art "Zustellung" bzw. "Zustellung und Postfach"); Postfach-, Großempfänger-
+ *  - Zeilen: genau eine je Land und PLZ aus den Postleitzahlen der Post (spst_postal_code); hat eine PLZ mehrere
+ *    Orte (ONAME), stehen sie zusammengefasst in pzo_ort ("Ort A, Ort B", höchstens 60 Zeichen). Nur Zustell-PLZ (PLZ-Art "Zustellung" bzw. "Zustellung und Postfach"); Postfach-, Großempfänger-
  *    und Aktions-PLZ werden nicht übernommen.
  *  - Werte: nur aus dem aktuellen Zonenbestand (gültig bis leer); gesicherte Versionen werden nicht gelesen,
  *    je PLZ der Zonen-Bereich, in dem die PLZ liegt (Vergleich wie im Download auf 10 Stellen aufgefüllt):
@@ -85,9 +85,14 @@ final class PostalZoneTakeover
             $result['deleted'] = (int) $this->connection->executeStatement('DELETE FROM spzo_postal_zone');
 
             foreach ($countries as $country) {
-                $places = $this->connection->fetchAllNumeric(
-                    'SELECT DISTINCT pst_plz, pst_oname FROM spst_postal_code WHERE pst_cntcode = ? AND pst_plz_art LIKE ? ORDER BY pst_plz, pst_oname',
-                    [$country, self::DELIVERY_ART_PREFIX.'%'],
+                // Eine Zeile je PLZ; mehrere Orte (ONAME) werden zu "Ort A, Ort B" zusammengefasst.
+                $places = array_map(
+                    static fn (array $place): array => [$place[0], self::placeNames((string) $place[1])],
+                    $this->connection->fetchAllNumeric(
+                        "SELECT pst_plz, GROUP_CONCAT(DISTINCT pst_oname ORDER BY pst_oname SEPARATOR ', ') FROM spst_postal_code
+                         WHERE pst_cntcode = ? AND pst_plz_art LIKE ? GROUP BY pst_plz ORDER BY pst_plz",
+                        [$country, self::DELIVERY_ART_PREFIX.'%'],
+                    ),
                 );
                 // Je Zonentyp ein "Sweep" über die sortierten PLZ: Bereiche werden aktiv, sobald die PLZ ihren
                 // Anfang erreicht, und fallen weg, sobald die PLZ hinter ihrem Ende liegt.
@@ -147,6 +152,50 @@ final class PostalZoneTakeover
                 $result['rows'] += count($places);
 
                 $this->insertProducts($country, $products);
+            }
+
+            return $result;
+        });
+    }
+
+    /**
+     * "Änderungen verwerfen": setzt alle von Hand geänderten Zeilen (pzo_edited_at gesetzt) wieder auf die Werte
+     * aus dem aktuellen Zonenbestand – genau wie "Daten holen", aber nur für diese Zeilen; alle anderen bleiben.
+     * Danach gelten die Zeilen nicht mehr als geändert. Alles in einer Transaktion.
+     *
+     * @param ?string $country Land; null = alle Länder der PLZ-Zuordnung
+     *
+     * @return array{rows: int, countries: list<string>}
+     */
+    public function discardEdits(?string $country = null): array
+    {
+        $countries = array_map('strval', $this->connection->fetchFirstColumn(
+            'SELECT DISTINCT pzo_cntcode FROM spzo_postal_zone WHERE pzo_edited_at IS NOT NULL'.(null === $country ? '' : ' AND pzo_cntcode = ?').' ORDER BY pzo_cntcode',
+            null === $country ? [] : [$country],
+        ));
+
+        return $this->connection->transactional(function () use ($countries): array {
+            $result = ['rows' => 0, 'countries' => $countries];
+            foreach ($countries as $country) {
+                $values = $this->resolveValues($country, null);
+                $rows = $this->connection->fetchAllNumeric(
+                    'SELECT pzo_id, pzo_plz FROM spzo_postal_zone WHERE pzo_cntcode = ? AND pzo_edited_at IS NOT NULL',
+                    [$country],
+                );
+                foreach ($rows as [$id, $plz]) {
+                    $resolved = $values[(string) $plz] ?? [];
+                    $set = ['pzo_edited_at' => null];
+                    foreach (self::COLUMNS as $type => $column) {
+                        $set[$column] = $resolved[$type]['v'] ?? null;
+                    }
+                    $this->connection->update('spzo_postal_zone', $set, ['pzo_id' => (int) $id]);
+                    $this->connection->executeStatement('DELETE FROM spzo_postal_zone_product WHERE pzp_pzoid = ?', [(int) $id]);
+                    $codes = $resolved[self::TYPE_PRODUCTS]['v'] ?? null;
+                    foreach (null === $codes ? [] : explode('|', (string) $codes) as $code) {
+                        $this->connection->insert('spzo_postal_zone_product', ['pzp_pzoid' => (int) $id, 'pzp_prdcode' => $code]);
+                    }
+                }
+                $result['rows'] += count($rows);
             }
 
             return $result;
@@ -293,6 +342,12 @@ final class PostalZoneTakeover
                 array_merge(...$chunk),
             );
         }
+    }
+
+    /** Ortsnamen einer PLZ für die Spalte pzo_ort (höchstens 60 Zeichen, sonst gekürzt mit "…"). */
+    private static function placeNames(string $names): string
+    {
+        return mb_strlen($names) > 60 ? rtrim(mb_substr($names, 0, 59), ', ').'…' : $names;
     }
 
     /** PLZ für den Vergleich auf gleiche Länge bringen ("1000" < "10000"), wie im Download osl_gebiete. */

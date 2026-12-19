@@ -15,7 +15,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Dashboard: Sicherung des Datenbestands herunterladen und eine Sicherung einspielen.
+ * Administration: Sicherung des Datenbestands herunterladen und eine Sicherung einspielen.
  * Nur für Administratoren. Benutzer, Passwort-Hashes und Rollen sind nie enthalten und werden beim
  * Einspielen nie überschrieben (siehe DatabaseBackup::EXCLUDED_TABLES).
  */
@@ -37,7 +37,7 @@ final class BackupController extends AbstractController
         if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
             $this->addFlash('danger', 'Die Sitzung ist abgelaufen. Bitte die Seite neu laden.');
 
-            return $this->redirectToRoute('app_dashboard');
+            return $this->redirectToRoute('app_administration');
         }
 
         $filename = $this->backup->filename();
@@ -60,7 +60,7 @@ final class BackupController extends AbstractController
     #[Route('/backup/restore', name: 'app_backup_restore', methods: ['POST'])]
     public function restore(Request $request): RedirectResponse
     {
-        $back = $this->redirectToRoute('app_dashboard');
+        $back = $this->redirectToRoute('app_administration');
         if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
             $this->addFlash('danger', 'Die Sitzung ist abgelaufen. Bitte die Seite neu laden und erneut hochladen.');
 

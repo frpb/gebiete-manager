@@ -14,7 +14,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Upload der Post-Rohdatei (DFBASIC_<Jahr>_m<Monat>.txt) vom Dashboard aus, danach derselbe Import wie
+ * Upload der Post-Rohdatei (DFBASIC_<Jahr>_m<Monat>.txt) aus der Administration, danach derselbe Import wie
  * app:postal-code:import: Der Bestand des gewählten Landes wird in einer Transaktion ersetzt; bei einem Fehler
  * bleibt der alte Stand erhalten. Die hochgeladene Datei bleibt unter var/import/postal-codes liegen.
  *
@@ -35,7 +35,7 @@ final class PostalCodeImportController extends AbstractController
     #[Route('/postal-codes/import', name: 'app_postal_code_import', methods: ['POST'])]
     public function import(Request $request): RedirectResponse
     {
-        $back = $this->redirectToRoute('app_dashboard');
+        $back = $this->redirectToRoute('app_administration');
         if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
             $this->addFlash('danger', 'Die Sitzung ist abgelaufen. Bitte die Seite neu laden und erneut hochladen.');
 

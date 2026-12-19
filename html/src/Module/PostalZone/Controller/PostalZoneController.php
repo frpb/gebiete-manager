@@ -175,6 +175,32 @@ final class PostalZoneController extends AbstractListController
         return $this->redirectToRoute('app_postal_zone_index', array_filter(['country' => $country]));
     }
 
+    /** Alle von Hand geänderten Zeilen eines Landes wieder auf die Werte der aktuellen Zonen setzen. */
+    #[IsGranted(self::EDIT_ROLE)]
+    #[Route('/discard', name: 'app_postal_zone_discard', methods: ['POST'])]
+    public function discard(Request $request): Response
+    {
+        if (!$this->isCsrfTokenValid('postal-zone-discard', (string) $request->request->get('_token'))) {
+            throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
+        }
+
+        $country = strtoupper(trim((string) $request->request->get('country', '')));
+        $result = $this->takeover->discardEdits('' === $country ? null : $country);
+        if (0 === $result['rows']) {
+            $this->addFlash('info', 'Es gibt keine von Hand geänderten Zeilen'.('' === $country ? '' : ' für '.$country).'.');
+        } else {
+            // Partner können wieder andere sein: Entfernungen aus dem Zwischenspeicher übernehmen.
+            $this->distance->applyCached();
+            $this->addFlash('success', sprintf(
+                'Änderungen verworfen: %s Zeilen für %s haben wieder die Werte der aktuellen Zonen.',
+                number_format($result['rows'], 0, ',', '.'),
+                implode(', ', $result['countries']),
+            ));
+        }
+
+        return $this->redirectToRoute('app_postal_zone_index', array_filter(['country' => $country]));
+    }
+
     #[IsGranted(self::EDIT_ROLE)]
     #[Route('/write', name: 'app_postal_zone_write', methods: ['POST'])]
     public function write(Request $request): Response

@@ -12,7 +12,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * Dashboard → Schnittstellen (nur Administratoren): Entfernungsdienst wählen (interner Geo-Service oder Distance-API
+ * Administration → Schnittstellen (nur Administratoren): Entfernungsdienst wählen (interner Geo-Service oder Distance-API
  * des OSL-Clearings), Adressen und Token pflegen und testen.
  * Der Token wird verschlüsselt gespeichert und nie wieder angezeigt; ein leeres Feld lässt ihn unverändert.
  */
@@ -37,14 +37,14 @@ final class SettingController extends AbstractController
         if ('' !== $geoUrl && !preg_match('~^https?://[^\s/]+(/\S*)?$~i', $geoUrl)) {
             $this->addFlash('danger', 'Die Adresse des Geo-Service muss mit http:// oder https:// beginnen.');
 
-            return $this->redirectToRoute('app_dashboard');
+            return $this->redirectToRoute('app_administration');
         }
         // OSL-Clearing: öffentlich, nur https.
         $url = trim((string) $request->request->get('url', ''));
         if ('' !== $url && !preg_match('~^https://[^\s/]+(/\S*)?$~i', $url)) {
             $this->addFlash('danger', 'Die Adresse der Distance-API muss mit https:// beginnen.');
 
-            return $this->redirectToRoute('app_dashboard');
+            return $this->redirectToRoute('app_administration');
         }
 
         $this->settings->set(AppSettings::DISTANCE_SERVICE, AppSettings::DISTANCE_SERVICE_GEO === $service ? null : $service);
@@ -61,7 +61,7 @@ final class SettingController extends AbstractController
         }
         $this->addFlash('success', 'Entfernungen: '.implode(', ', $changes).'.');
 
-        return $this->redirectToRoute('app_dashboard');
+        return $this->redirectToRoute('app_administration');
     }
 
     /** Eine Beispielabfrage (DE 34117 Kassel → DE 01067 Dresden) mit dem gewählten Dienst. */
@@ -80,6 +80,6 @@ final class SettingController extends AbstractController
             $this->addFlash('danger', $exception->getMessage());
         }
 
-        return $this->redirectToRoute('app_dashboard');
+        return $this->redirectToRoute('app_administration');
     }
 }
