@@ -437,8 +437,7 @@ body {
     margin-bottom: 0;
 }
 
-/* Dashboard-Karten: breit genug für die Versionstabelle mit mehreren Download-Spalten (später),
-   aber nicht über die ganze Bildschirmbreite. */
+/* Karten der Administration: nicht über die ganze Bildschirmbreite (das Dashboard nutzt die volle Breite). */
 .app-dashboard-card {
     max-width: 64rem;
 }

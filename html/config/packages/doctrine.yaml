@@ -3,7 +3,7 @@ doctrine:
         url: '%env(resolve:DATABASE_URL)%'
         # Versionskopien der Partner-/Produkt-Stammdaten und Versions-Infos (ZoneVersionService) haben keine Entity: aus dem
         # Schema-Abgleich (schema:update/validate, migrations:diff) heraushalten, sonst würden sie gelöscht.
-        schema_filter: ~^(?!(srel_partner_version|sprd_product_version|shub_hub_version|szon_version_info|sapp_setting|sdis_distance|sdis_distance_version|spst_postal_code_version|spst_postal_code_label)$)~
+        schema_filter: ~^(?!(srel_partner_version|sprd_product_version|shub_hub_version|szon_version_info|sapp_setting|sdis_distance|sdis_distance_version|spst_postal_code_version)$)~
 
         # IMPORTANT: You MUST configure your server version,
         # either here or in the DATABASE_URL env var (see .env file)

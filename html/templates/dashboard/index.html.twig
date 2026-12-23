@@ -5,7 +5,7 @@
 {% block content %}
     {% import 'macros/icon.html.twig' as icons %}
     {# Kennzahlen zum aktuellen Datenbestand (DashboardController::fetchStock). #}
-    <section class="card app-dashboard-card mb-4" aria-labelledby="stock-title">
+    <section class="card mb-4" aria-labelledby="stock-title">
         <div class="card-body">
             <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
                 <h2 class="h5 card-title mb-0" id="stock-title">Datenbestand</h2>
@@ -74,7 +74,7 @@
     </section>
 
     {% if canManageZoneVersions %}
-        <section class="card app-dashboard-card" aria-labelledby="zone-versions-title">
+        <section class="card" aria-labelledby="zone-versions-title">
             <div class="card-body">
                 <h2 class="h5 card-title" id="zone-versions-title">Zonen-Versionen</h2>
                 <p class="small text-body-secondary">

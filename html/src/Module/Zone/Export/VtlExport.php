@@ -12,7 +12,8 @@ use Doctrine\DBAL\Connection;
  *   01067;Dresden-01067;DDW;237;
  *
  * - Kennung: Zustell-PLZ (aktueller Post-Bestand, auch bei gesicherten Versionen).
- * - Bezeichnung: gepflegte Bezeichnung (spst_postal_code_label, app:postal-code:import-labels), sonst Ortsname der Post.
+ * - Bezeichnung: Ort aus den Postleitzahlen der Post (spst_postal_code), siehe fetchNames(); hat der Ort mehrere
+ *   Zustell-PLZ, mit angehängter PLZ ("Dresden-01067").
  * - gehört_zu: Kürzel des Zustellpartners (OSL-V-GEB), dahinter die Laufzeit Zustellung, wenn sie nicht 24 Stunden
  *   beträgt, und die in der PLZ ausgeschlossenen Produkte (OSL-PROD), z. B. "WTS48 kein OEC", "KRU kein OEC10".
  *   Ist OEC10 ausgeschlossen, gilt das auch für das frühere OEC8 (nur OEC10 genannt). Fehlen zusammen mit dem
@@ -227,19 +228,34 @@ final class VtlExport implements StyledZoneExportInterface
     }
 
     /**
+     * Ort je Zustell-PLZ. Hat eine PLZ mehrere Orte, gilt der, der wie seine Gemeinde heißt, sonst der mit den
+     * meisten Einträgen (Ortsteilen). Orte mit mehreren Zustell-PLZ bekommen die PLZ angehängt.
+     *
      * @return array<int|string, string> PLZ => Bezeichnung
      */
     private function fetchNames(): array
     {
-        $labels = $this->connection->fetchAllKeyValue(
-            'SELECT pcl_plz, pcl_label FROM spst_postal_code_label WHERE pcl_cntcode = ?',
-            [self::COUNTRY],
-        );
-        $places = $this->connection->fetchAllKeyValue(
-            'SELECT pst_plz, MIN(pst_oname) FROM spst_postal_code WHERE pst_cntcode = ? AND pst_plz_art LIKE ? GROUP BY pst_plz',
+        $names = [];
+        $placeIds = [];
+        $plzCount = [];
+        foreach ($this->connection->iterateAssociative(
+            "SELECT pst_plz AS plz, pst_alort AS place_id, pst_oname AS place
+             FROM spst_postal_code WHERE pst_cntcode = ? AND pst_plz_art LIKE ?
+             GROUP BY pst_plz, pst_alort, pst_oname
+             ORDER BY pst_plz, MAX(pst_oname = TRIM(SUBSTRING_INDEX(pst_gemeinde, ',', 1))) DESC, COUNT(*) DESC, pst_oname, pst_alort",
             [self::COUNTRY, PostalZoneTakeover::DELIVERY_ART_PREFIX.'%'],
-        );
+        ) as $row) {
+            // Ortsnummer der Post statt Name: gleichnamige, verschiedene Orte (z. B. Velden) zählen getrennt.
+            $placeIds[$row['plz']] ??= (string) $row['place_id'];
+            $names[$row['plz']] ??= (string) $row['place'];
+            $plzCount[(string) $row['place_id']] = ($plzCount[(string) $row['place_id']] ?? 0) + 1;
+        }
+        foreach ($names as $plz => $place) {
+            if ($plzCount[$placeIds[$plz]] > 1) {
+                $names[$plz] = $place.'-'.$plz;
+            }
+        }
 
-        return $labels + $places;
+        return $names;
     }
 }
