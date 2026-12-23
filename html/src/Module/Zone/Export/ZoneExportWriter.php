@@ -4,6 +4,7 @@ namespace App\Module\Zone\Export;
 
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response;
@@ -47,7 +48,10 @@ final class ZoneExportWriter
     {
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle(mb_substr(pathinfo($export->getFilename($validTo, 'xlsx'), PATHINFO_FILENAME), 0, 31));
+        $styled = $export instanceof StyledZoneExportInterface ? $export : null;
+        $numericColumns = $styled?->getNumericColumns() ?? [];
+        $changedCells = $styled?->getChangedCells($validTo) ?? [];
+        $sheet->setTitle($styled?->getSheetTitle() ?? mb_substr(pathinfo($export->getFilename($validTo, 'xlsx'), PATHINFO_FILENAME), 0, 31));
 
         $header = $export->getHeader($validTo);
         $sheet->fromArray($header, null, 'A1');
@@ -58,10 +62,18 @@ final class ZoneExportWriter
         foreach ($export->getRows($validTo) as $row) {
             foreach ($row as $index => $value) {
                 if ('' !== $value) {
-                    $sheet->setCellValueExplicit([$index + 1, $rowNumber], $value, DataType::TYPE_STRING);
+                    $type = \in_array($index, $numericColumns, true) && is_numeric($value) ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING;
+                    $sheet->setCellValueExplicit([$index + 1, $rowNumber], $value, $type);
                 }
             }
+            // Änderungen gegenüber der vorherigen Version gelb hinterlegen (auch wenn die Zelle jetzt leer ist).
+            foreach ($changedCells[$row[0]] ?? [] as $index) {
+                $sheet->getStyle([$index + 1, $rowNumber])->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB('FFFFFF00');
+            }
             ++$rowNumber;
+        }
+        if (null !== $styled) {
+            $sheet->setAutoFilter([1, 1, count($header), $rowNumber - 1]);
         }
         foreach (range(1, count($header)) as $column) {
             $sheet->getColumnDimensionByColumn($column)->setAutoSize(true);
