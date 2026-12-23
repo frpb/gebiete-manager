@@ -20,9 +20,10 @@ use Doctrine\DBAL\Connection;
  * Anlegen eingefroren: Relid, Kürzel, Name, Adressen, Hub-Teilnahme, Produktausschluss bzw. Produkt aktiv/Reihenfolge
  * bzw. Hub-Name/Reihenfolge/Standort. Ebenso die Entfernungen von den Abgangsorten der Partner (sdis_distance_version),
  * aus denen der Export die DE-Zonen berechnet, und die Zustell-PLZ der Postleitzahlen (spst_postal_code_version).
- * Exporte einer Version lesen diese Kopie. Beim Löschen einer Version verschwindet sie mit; beim Wiederherstellen
- * bleiben Stammdaten, Postleitzahlen und Entfernungs-Zwischenspeicher unverändert (sie werden außerhalb der Versionen
- * gepflegt).
+ * Exporte einer Version lesen diese Kopie. Beim Löschen einer Version verschwindet sie mit. Beim Wiederherstellen werden
+ * Partner, Produkte und Hubs aus der Kopie zurückgeholt (restoreMasterData); seit der Version neu angelegte bleiben
+ * erhalten. Postleitzahlen und Entfernungs-Zwischenspeicher bleiben unverändert: Sie kommen aus dem Post-Import bzw.
+ * vom Entfernungsdienst und sind in der Version nur teilweise gesichert.
  */
 final class ZoneVersionService
 {
@@ -130,10 +131,12 @@ final class ZoneVersionService
     /**
      * Stellt eine gesicherte Version als aktuellen Bestand wieder her: Der aktuelle Bestand
      * (gültig bis leer) wird gelöscht und durch eine Kopie der Version mit leerem "gültig bis" ersetzt.
+     * Partner, Produkte und Hubs werden auf den Stand der Version gesetzt, ihre Entfernungen wieder bereitgestellt.
      * Die gesicherte Version selbst bleibt erhalten. Alles in einer Transaktion – bei einem Fehler
      * bleibt der aktuelle Bestand unverändert.
      *
-     * @return array{deleted: int, restored: int}
+     * @return array{deleted: int, restored: int, partners: int, products: int, hubs: int} partners/products/hubs: Anzahl
+     *                                                                                   aus der Version (0 = nicht gesichert)
      */
     public function restoreVersion(\DateTimeImmutable $validTo): array
     {
@@ -142,6 +145,7 @@ final class ZoneVersionService
         }
 
         return $this->connection->transactional(function (Connection $connection) use ($validTo): array {
+            $masterData = $this->restoreMasterData($connection, $validTo->format('Y-m-d'));
             $connection->executeStatement('DELETE FROM szon_zone_product WHERE zzp_zonid IN (SELECT zon_zonid FROM szon_zone WHERE zon_valid_to IS NULL)');
             $deleted = (int) $connection->executeStatement('DELETE FROM szon_zone WHERE zon_valid_to IS NULL');
             $restored = $this->copyZones($connection, 'zon_valid_to = ?', [$validTo->format('Y-m-d')], null);
@@ -155,8 +159,137 @@ final class ZoneVersionService
                 $this->copyInternationalZones($connection, 'izo_valid_to = ?', [$validTo->format('Y-m-d')], null);
             }
 
-            return ['deleted' => $deleted, 'restored' => $restored];
+            // Entfernungen der Version wieder bereitstellen (inzwischen evtl. gelöscht); vorhandene bleiben unverändert.
+            $connection->executeStatement(
+                'INSERT IGNORE INTO sdis_distance (dis_from_cntcode, dis_from_plz, dis_to_cntcode, dis_to_plz, dis_km, dis_fetched_at)
+                 SELECT dve_from_cntcode, dve_from_plz, dve_to_cntcode, dve_to_plz, dve_km, NOW() FROM sdis_distance_version WHERE dve_valid_to = ?',
+                [$validTo->format('Y-m-d')],
+            );
+
+            return ['deleted' => $deleted, 'restored' => $restored, ...$masterData];
         });
+    }
+
+    /**
+     * Setzt Produkte, Hubs und Partner (mit Adressen, Hub-Teilnahme und Produktausschluss) auf den Stand der Version.
+     * Seitdem gelöschte werden mit ihrer alten ID wieder angelegt, seitdem neu angelegte bleiben unverändert.
+     * Eine Version ohne Kopie (angelegt vor der Versionierung dieser Daten) lässt die jeweiligen Daten stehen.
+     *
+     * @return array{partners: int, products: int, hubs: int}
+     */
+    private function restoreMasterData(Connection $connection, string $validTo): array
+    {
+        // Zuerst Produkte und Hubs: Die Zuordnungen der Partner verweisen darauf.
+        $products = (int) $connection->fetchOne('SELECT COUNT(*) FROM sprd_product_version WHERE ppv_valid_to = ?', [$validTo]);
+        $connection->executeStatement(
+            'INSERT INTO sprd_product (prd_code, prd_name, prd_active, prd_sort)
+             SELECT ppv_prdcode, ppv_name, ppv_active, COALESCE(ppv_sort, 0) FROM sprd_product_version WHERE ppv_valid_to = ?
+             ON DUPLICATE KEY UPDATE prd_name = ppv_name, prd_active = ppv_active, prd_sort = COALESCE(ppv_sort, prd_sort)',
+            [$validTo],
+        );
+        $hubs = (int) $connection->fetchOne('SELECT COUNT(*) FROM shub_hub_version WHERE hve_valid_to = ?', [$validTo]);
+        $connection->executeStatement(
+            'INSERT INTO shub_hub (hub_code, hub_name, hub_sort, hub_lat, hub_lng)
+             SELECT hve_code, hve_name, hve_sort, hve_lat, hve_lng FROM shub_hub_version WHERE hve_valid_to = ?
+             ON DUPLICATE KEY UPDATE hub_name = hve_name, hub_sort = hve_sort, hub_lat = hve_lat, hub_lng = hve_lng',
+            [$validTo],
+        );
+
+        $partners = $connection->fetchAllAssociative('SELECT * FROM srel_partner_version WHERE pve_valid_to = ?', [$validTo]);
+        if ([] === $partners) {
+            return ['partners' => 0, 'products' => $products, 'hubs' => $hubs];
+        }
+
+        // Relid und Kürzel sind eindeutig: Hat ein seit der Version neu angelegter Partner sie übernommen, abbrechen.
+        $conflict = $connection->fetchAssociative(
+            'SELECT p.rel_name AS name, v.pve_name AS old_name, p.rel_relid = v.pve_relid AS same_relid, v.pve_relid AS relid, v.pve_bez AS bez
+             FROM srel_partner_version v
+             JOIN srel_partner p ON p.rel_relid = v.pve_relid OR p.rel_bez = v.pve_bez
+             WHERE v.pve_valid_to = ? AND NOT EXISTS (SELECT 1 FROM srel_partner_version x WHERE x.pve_valid_to = v.pve_valid_to AND x.pve_rel_id = p.rel_id)
+             LIMIT 1',
+            [$validTo],
+        );
+        if (false !== $conflict) {
+            throw new \DomainException(sprintf(
+                'Die Version wurde nicht wiederhergestellt: %s gehört in der Version zu „%s“, ist aber inzwischen an den neueren Partner „%s“ vergeben. Bitte dort ändern und erneut versuchen.',
+                $conflict['same_relid'] ? 'Die Relid '.$conflict['relid'] : 'Das Kürzel '.$conflict['bez'],
+                $conflict['old_name'],
+                $conflict['name'],
+            ));
+        }
+
+        // Relid und Kürzel zuerst freimachen, damit auch ein Tausch zwischen zwei Partnern möglich ist.
+        $connection->executeStatement(
+            'UPDATE srel_partner SET rel_relid = -rel_id, rel_bez = NULL
+             WHERE rel_id IN (SELECT pve_rel_id FROM srel_partner_version WHERE pve_valid_to = ?)',
+            [$validTo],
+        );
+
+        $current = $connection->fetchAllAssociativeIndexed('SELECT rel_id, rel_billing_adrid, rel_delivery_adrid FROM srel_partner');
+        foreach ($partners as $partner) {
+            $id = (int) $partner['pve_rel_id'];
+            $existing = $current[$id] ?? null;
+            $oldDeliveryId = $existing['rel_delivery_adrid'] ?? null;
+            $deliveryId = null === $partner['pve_delivery_cntcode'] ? null : $this->restoreAddress($connection, $partner, 'delivery', $oldDeliveryId);
+            $values = [
+                'rel_relid' => $partner['pve_relid'],
+                'rel_bez' => $partner['pve_bez'],
+                'rel_name' => $partner['pve_name'],
+                'rel_ustid' => $partner['pve_ustid'],
+                'rel_fon' => $partner['pve_fon'],
+                'rel_active' => $partner['pve_active'],
+                'rel_lat' => $partner['pve_lat'],
+                'rel_lng' => $partner['pve_lng'],
+                'rel_billing_adrid' => $this->restoreAddress($connection, $partner, 'billing', $existing['rel_billing_adrid'] ?? null),
+                'rel_delivery_adrid' => $deliveryId,
+            ];
+            if (null === $existing) {
+                $connection->insert('srel_partner', ['rel_id' => $id] + $values);
+            } else {
+                $connection->update('srel_partner', $values, ['rel_id' => $id]);
+            }
+            // Die Version hatte keine Lieferadresse: die seitdem ergänzte entfernen.
+            if (null === $deliveryId && null !== $oldDeliveryId) {
+                $connection->delete('sadr_address', ['adr_adrid' => $oldDeliveryId]);
+            }
+
+            $connection->delete('srel_partner_hub', ['rph_relid' => $id]);
+            foreach (array_filter(explode(',', (string) $partner['pve_hubs'])) as $code) {
+                $connection->insert('srel_partner_hub', ['rph_relid' => $id, 'rph_hubcode' => $code]);
+            }
+            $connection->delete('srel_partner_product', ['rpp_relid' => $id]);
+            foreach (array_filter(explode(',', (string) $partner['pve_excluded_products'])) as $code) {
+                $connection->insert('srel_partner_product', ['rpp_relid' => $id, 'rpp_prdcode' => $code]);
+            }
+        }
+
+        return ['partners' => \count($partners), 'products' => $products, 'hubs' => $hubs];
+    }
+
+    /**
+     * Schreibt eine Adresse der Version ("billing" oder "delivery") in die vorhandene Adresse oder legt sie neu an.
+     *
+     * @param array<string, mixed> $partner Zeile aus srel_partner_version
+     *
+     * @return int ID der Adresse
+     */
+    private function restoreAddress(Connection $connection, array $partner, string $kind, int|string|null $addressId): int
+    {
+        $values = [
+            'adr_name' => $partner['pve_'.$kind.'_name'],
+            'adr_street' => $partner['pve_'.$kind.'_street'],
+            'adr_postcode' => $partner['pve_'.$kind.'_postcode'],
+            'adr_location' => $partner['pve_'.$kind.'_location'],
+            'adr_cntcode' => $partner['pve_'.$kind.'_cntcode'],
+        ];
+        if (null !== $addressId) {
+            $connection->update('sadr_address', $values, ['adr_adrid' => $addressId]);
+
+            return (int) $addressId;
+        }
+        $connection->insert('sadr_address', $values);
+
+        return (int) $connection->lastInsertId();
     }
 
     /**

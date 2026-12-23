@@ -12,7 +12,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *
  *   id, state (queued | running | cancelling | done | cancelled | failed), refresh (alle neu abfragen),
  *   refreshBefore, userId, userName, queuedAt, startedAt, finishedAt, total, fetched, failed, remaining, error,
- *   examples, notified (Starter wurde über das Ende informiert)
+ *   examples, notified (Starter wurde über das Ende informiert), automatic (nach einer Änderung von selbst gestartet),
+ *   followUpMissing (offene Strecken beim letzten Nachfassen, siehe runChunk)
  *
  * Der Handler arbeitet in Durchgängen von höchstens CHUNK_SECONDS und schickt sich danach selbst erneut in die
  * Warteschlange, bis nichts mehr offen ist – so bleiben Abbruch und Fortschritt möglich und ein Neustart des Workers
@@ -50,7 +51,7 @@ final class DistanceJob
      *
      * @throws \DomainException wenn schon einer läuft oder kein Token hinterlegt ist
      */
-    public function start(bool $refresh, int $userId, string $userName): array
+    public function start(bool $refresh, int $userId, string $userName, bool $automatic = false): array
     {
         if ($this->isActive()) {
             throw new \DomainException('Es läuft bereits eine Abfrage der Entfernungen.');
@@ -77,6 +78,7 @@ final class DistanceJob
             'error' => null,
             'examples' => [],
             'notified' => false,
+            'automatic' => $automatic,
         ];
         $this->save($job);
         $this->bus->dispatch(new FetchDistancesMessage($job['id']));
@@ -166,6 +168,17 @@ final class DistanceJob
             $this->save($job);
             $this->bus->dispatch(new FetchDistancesMessage($job['id']));
         } else {
+            // Während des Laufs geänderte Adressen oder Gebiete: neu hinzugekommene Strecken gleich mit abfragen.
+            $missing = $this->distance->status()['missing'];
+            if ($missing > 0 && $missing !== ($job['followUpMissing'] ?? null)) {
+                $job['followUpMissing'] = $missing;
+                $job['total'] += $missing;
+                $job['remaining'] = $missing;
+                $this->save($job);
+                $this->bus->dispatch(new FetchDistancesMessage($job['id']));
+
+                return;
+            }
             $this->finish($job, 'done');
         }
     }

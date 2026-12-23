@@ -8,6 +8,8 @@ use App\Module\Zone\Entity\Zone;
 use App\Module\Zone\Entity\ZoneType;
 use App\Module\Zone\Form\ZoneFormType;
 use App\Module\Partner\Entity\Partner;
+use App\Module\PostalZone\Service\DistanceRefresher;
+use App\Module\PostalZone\Service\PostalZoneTakeover;
 use App\Module\Product\Entity\Product;
 use App\Module\Zone\Service\ZoneCompressor;
 use App\Module\Zone\Service\ZoneOverlapFinder;
@@ -39,7 +41,16 @@ final class ZoneController extends AbstractListController
         private readonly ZoneOverlapFinder $overlapFinder,
         private readonly ZoneVersionService $versionService,
         private readonly ZoneCompressor $compressor,
+        private readonly DistanceRefresher $distanceRefresher,
     ) {
+    }
+
+    /** Verteilergebiet Zustellung geändert: Entfernungen des aktuellen Stands löschen bzw. neu ermitteln. */
+    private function refreshDistances(ZoneType $type): void
+    {
+        if (PostalZoneTakeover::TYPE_DELIVERY_PARTNER === $type->getId() && null !== $hint = $this->distanceRefresher->afterChange()) {
+            $this->addFlash('info', $hint);
+        }
     }
 
     #[Route('', name: 'app_zone_index', methods: ['GET'])]
@@ -91,6 +102,7 @@ final class ZoneController extends AbstractListController
             $this->entityManager->flush();
 
             $this->addFlash('success', sprintf('Der Eintrag für %s wurde angelegt.', $zone->getCountryCode()));
+            $this->refreshDistances($zone->getType());
 
             return $this->redirectToZoneList($request, $zone->getType(), $country, $zone);
         }
@@ -114,6 +126,7 @@ final class ZoneController extends AbstractListController
             $this->entityManager->flush();
 
             $this->addFlash('success', sprintf('Der Eintrag für %s wurde gespeichert.', $zone->getCountryCode()));
+            $this->refreshDistances($zone->getType());
 
             return $this->redirectToZoneList($request, $zone->getType(), $country, $zone);
         }
@@ -140,6 +153,7 @@ final class ZoneController extends AbstractListController
         $this->entityManager->flush();
 
         $this->addFlash('success', sprintf('Der Eintrag %s wurde gelöscht.', $label));
+        $this->refreshDistances($type);
 
         return $this->redirectToZoneList($request, $type, $this->resolveCountry($request));
     }

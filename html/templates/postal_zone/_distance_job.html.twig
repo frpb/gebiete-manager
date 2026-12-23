@@ -34,7 +34,7 @@
                 {% else %}
                     {{ job.refresh ? 'Alle neu' : 'Fehlende' }}: {{ done|number_format(0, ',', '.') }} von {{ job.total|number_format(0, ',', '.') }}{% if job.failed > 0 %} ({{ job.failed|number_format(0, ',', '.') }} ohne Entfernung){% endif %}
                 {% endif %}
-                · gestartet von {{ job.userName }}
+                · {{ job.automatic|default(false) ? 'automatisch nach einer Änderung von' : 'gestartet von' }} {{ job.userName }}
             </span>
             {% if job.state != 'cancelling' %}
                 <form method="post" action="{{ path('app_postal_zone_distance_cancel', listParams|default({})) }}" data-turbo-confirm="Abfrage der Entfernungen abbrechen?">

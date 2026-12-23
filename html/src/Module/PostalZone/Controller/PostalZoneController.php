@@ -19,6 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use App\Module\Authentication\Entity\User;
 use App\Module\PostalZone\Service\DistanceJob;
+use App\Module\PostalZone\Service\DistanceRefresher;
 use App\Module\PostalZone\Service\PostalZoneDistance;
 use App\Module\Zone\Service\VersionChangeTracker;
 use Doctrine\ORM\QueryBuilder;
@@ -53,6 +54,7 @@ final class PostalZoneController extends AbstractListController
         private readonly VersionChangeTracker $changeTracker,
         private readonly PostalZoneDistance $distance,
         private readonly DistanceJob $distanceJob,
+        private readonly DistanceRefresher $distanceRefresher,
     ) {
     }
 
@@ -246,6 +248,10 @@ final class PostalZoneController extends AbstractListController
             $this->addFlash('success', sprintf('Aktuelle Zonen für %s geschrieben. %s.%s', $country, implode('; ', $lines), null !== $cleared
                 ? sprintf(' Die PLZ-Zuordnung %s wurde geleert (%s Zeilen) – „Daten holen“ baut sie bei Bedarf neu auf.', $country, number_format($cleared, 0, ',', '.'))
                 : ' Es wurden nicht alle Zonentypen geschrieben, deshalb bleibt die PLZ-Zuordnung stehen.'));
+            // Verteilergebiet Zustellung geschrieben: Entfernungen des aktuellen Stands löschen bzw. neu ermitteln.
+            if (isset($result[PostalZoneTakeover::TYPE_DELIVERY_PARTNER]) && null !== $hint = $this->distanceRefresher->afterChange()) {
+                $this->addFlash('info', $hint);
+            }
             if ($conflicts > 0) {
                 $examples = [];
                 foreach ($result as $type => $counts) {

@@ -8,6 +8,7 @@ use App\Module\Hub\Entity\Hub;
 use App\Module\Hub\Repository\HubRepository;
 use App\Module\Partner\Entity\Partner;
 use App\Module\Partner\Form\PartnerFormType;
+use App\Module\PostalZone\Service\DistanceRefresher;
 use App\Module\Product\Entity\Product;
 use App\Module\Product\Repository\ProductRepository;
 use App\Module\Zone\Entity\Zone;
@@ -27,6 +28,7 @@ final class PartnerController extends AbstractListController
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ZoneVersionService $versionService,
+        private readonly DistanceRefresher $distanceRefresher,
     ) {
     }
 
@@ -279,6 +281,7 @@ final class PartnerController extends AbstractListController
     public function edit(Request $request, int $id): Response
     {
         $partner = $this->findPartnerOrFail($id);
+        $origin = self::distanceOrigin($partner);
         $form = $this->createForm(PartnerFormType::class, $partner);
         $form->handleRequest($request);
 
@@ -286,6 +289,10 @@ final class PartnerController extends AbstractListController
             $this->entityManager->flush();
 
             $this->addFlash('success', sprintf('Der Partner %s wurde gespeichert.', $partner->getLabel()));
+            // Anderer Abgangsort (Land/PLZ): Entfernungen löschen und neu ermitteln.
+            if ($origin !== self::distanceOrigin($partner) && null !== $hint = $this->distanceRefresher->afterChange()) {
+                $this->addFlash('info', $hint);
+            }
 
             return $this->redirectToList('app_partner_index', $request, self::searchParams($request));
         }
@@ -369,6 +376,14 @@ final class PartnerController extends AbstractListController
         $search = trim((string) $request->query->get('q', ''));
 
         return '' === $search ? [] : ['q' => $search];
+    }
+
+    /** Abgangsort für die Entfernungen: Land und PLZ der Lieferanschrift, sonst der Rechnungsanschrift. */
+    private static function distanceOrigin(Partner $partner): string
+    {
+        $address = $partner->getDeliveryAddress() ?? $partner->getBillingAddress();
+
+        return $address?->getCountry()?->getCode().'|'.$address?->getPostcode();
     }
 
     private function findPartnerOrFail(int $id): Partner

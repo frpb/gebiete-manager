@@ -246,6 +246,33 @@ final class PostalZoneTakeover
     }
 
     /**
+     * Zustellender Partner je Zustell-PLZ eines Landes aus dem aktuellen Zonenbestand (engster Bereich wie bei
+     * resolveValues, aber nur dieser eine Typ). PLZ ohne Partner fehlen.
+     *
+     * @return list<array{string, string, int}> PLZ, Ort, Partner-ID
+     */
+    public function deliveryPartners(string $country): array
+    {
+        $places = $this->connection->fetchAllNumeric(
+            'SELECT pst_plz, MIN(pst_oname) FROM spst_postal_code WHERE pst_cntcode = ? AND pst_plz_art LIKE ? GROUP BY pst_plz',
+            [$country, self::DELIVERY_ART_PREFIX.'%'],
+        );
+        usort($places, static fn (array $a, array $b): int => self::pad((string) $a[0]) <=> self::pad((string) $b[0]));
+
+        $sweep = ['zones' => $this->loadZones(self::TYPE_DELIVERY_PARTNER, $country, null), 'next' => 0, 'active' => []];
+        $result = [];
+        foreach ($places as [$plz, $ort]) {
+            $matches = $this->advance($sweep, self::pad((string) $plz));
+            usort($matches, static fn (array $a, array $b): int => [$b['from'], $a['to'], $a['id']] <=> [$a['from'], $b['to'], $b['id']]);
+            if (isset($matches[0]['value'])) {
+                $result[] = [(string) $plz, (string) $ort, (int) $matches[0]['value']];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
      * Zonen eines Typs, Landes und einer Version, sortiert nach Anfang.
      *
      * @return list<array{id: int, from: string, to: string, value: int|string|null, products: list<string>}>

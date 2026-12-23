@@ -2,6 +2,7 @@
 
 namespace App\Module\Zone\Controller;
 
+use App\Module\PostalZone\Service\DistanceRefresher;
 use App\Module\PostalZone\Service\PostalZoneWriter;
 use App\Module\Zone\Service\ZoneVersionService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -17,7 +18,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class ZoneVersionController extends AbstractController
 {
     #[Route('/zones/versions', name: 'app_zone_version_create', methods: ['POST'])]
-    public function create(Request $request, ZoneVersionService $versions, PostalZoneWriter $postalZones): RedirectResponse
+    public function create(Request $request, ZoneVersionService $versions, PostalZoneWriter $postalZones, DistanceRefresher $distanceRefresher): RedirectResponse
     {
         if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
@@ -31,6 +32,8 @@ final class ZoneVersionController extends AbstractController
             return $this->redirectToRoute('app_dashboard');
         }
 
+        // Die Version friert die Entfernungen ein: auf noch offene hinweisen.
+        $missing = $distanceRefresher->missing();
         try {
             $count = $versions->createVersion($validTo);
         } catch (\DomainException $exception) {
@@ -48,6 +51,9 @@ final class ZoneVersionController extends AbstractController
             $count,
             $cleared > 0 ? sprintf(' Die PLZ-Zuordnung wurde geleert (%s Zeilen) – zum Bearbeiten dort wieder „Daten holen“.', number_format($cleared, 0, ',', '.')) : '',
         ));
+        if ($missing > 0) {
+            $this->addFlash('warning', sprintf('Beim Anlegen fehlten noch %s Entfernungen; sie fehlen auch in dieser Version. Sobald alle ermittelt sind, die Version am besten löschen und neu anlegen.', number_format($missing, 0, ',', '.')));
+        }
 
         return $this->redirectToRoute('app_dashboard');
     }
@@ -56,7 +62,7 @@ final class ZoneVersionController extends AbstractController
      * Ersetzt den aktuellen Bestand (gültig bis leer) durch eine Kopie der gesicherten Version.
      */
     #[Route('/zones/versions/{validTo}/restore', name: 'app_zone_version_restore', requirements: ['validTo' => '\d{4}-\d{2}-\d{2}'], methods: ['POST'])]
-    public function restore(Request $request, string $validTo, ZoneVersionService $versions): RedirectResponse
+    public function restore(Request $request, string $validTo, ZoneVersionService $versions, DistanceRefresher $distanceRefresher): RedirectResponse
     {
         if (!$this->isCsrfTokenValid('submit', (string) $request->request->get('_token'))) {
             throw $this->createAccessDeniedException('Das Formular ist abgelaufen. Bitte erneut versuchen.');
@@ -76,11 +82,18 @@ final class ZoneVersionController extends AbstractController
         }
 
         $this->addFlash('success', sprintf(
-            'Version gültig ab %s wiederhergestellt: %d aktuelle Einträge ersetzt durch %d Einträge aus der Version.',
+            'Version gültig ab %s wiederhergestellt: %d aktuelle Einträge ersetzt durch %d Einträge aus der Version. %s',
             $date->format('d.m.Y'),
             $result['deleted'],
             $result['restored'],
+            $result['partners'] > 0
+                ? sprintf('Zurückgesetzt wurden auch %d Partner, %d Produkte und %d Hubs.', $result['partners'], $result['products'], $result['hubs'])
+                : 'Diese Version enthält keine Partnerdaten – die Partner blieben unverändert.',
         ));
+        // Gebiete und Partneradressen können wieder andere sein.
+        if (null !== $hint = $distanceRefresher->afterChange()) {
+            $this->addFlash('info', $hint);
+        }
 
         return $this->redirectToRoute('app_dashboard');
     }

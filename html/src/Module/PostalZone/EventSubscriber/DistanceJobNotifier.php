@@ -43,6 +43,10 @@ final class DistanceJobNotifier implements EventSubscriberInterface
         if (null === $job || $job['notified'] || null === $job['finishedAt'] || (int) $job['userId'] !== (int) $user->getId()) {
             return;
         }
+        // Automatisch gestartete Abfragen melden sich nur bei einem Fehler, sonst käme nach jeder Änderung eine Meldung.
+        if (($job['automatic'] ?? false) && 'failed' !== $job['state']) {
+            return;
+        }
         $session = $request->getSession();
         if (!$session instanceof FlashBagAwareSessionInterface) {
             return;
