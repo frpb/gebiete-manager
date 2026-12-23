@@ -172,10 +172,13 @@ final class DistanceApiClient
         return $this->plateCodes[strtoupper($isoCode)] ?? VehicleCountryCode::forIso($isoCode);
     }
 
-    private static function ort(?string $ort, string $plz): string
-    {
-        $ort = trim((string) $ort);
+private static function ort(?string $ort, string $plz): string
+{
+    // pzo_ort kann eine gekürzte Ortsliste sein ("Böhla, Ebersbach, … Lampert…"):
+    // der Geo-Service bekommt nur den ersten Ort.
+    $ort = explode(',', (string) $ort)[0];
+    $ort = preg_replace('/[\s.…]+$/u', '', trim($ort)) ?? '';
 
-        return '' !== $ort ? $ort : $plz;
-    }
+    return '' !== $ort ? $ort : $plz;
+}
 }
